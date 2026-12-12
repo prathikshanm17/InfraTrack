@@ -1,39 +1,35 @@
 import Link from "next/link";
-import { NavbarServer } from "@/components/NavbarServer";
-import { Footer } from "@/components/Footer";
+import { PublicFooter } from "@/components/public/PublicFooter";
+import { PublicHeader } from "@/components/public/PublicHeader";
+import { Button } from "@/components/ui/button";
 
-export default function NotFound() {
+export default function NotFoundPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-brand-surface text-brand-ink">
-      <NavbarServer />
-      <main className="flex-1 flex items-center justify-center px-4 py-16">
-        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 text-center shadow-card">
-          <p className="text-sm font-bold uppercase tracking-widest text-brand-blue">
-            404
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <PublicHeader />
+      <main className="mx-auto flex w-full max-w-xl flex-1 items-center justify-center px-4 py-12">
+        <div className="w-full space-y-4 rounded-[4px] border border-border bg-card p-6">
+          <p className="font-mono text-xs uppercase tracking-wider text-primary">
+            Error 404
           </p>
-          <h1 className="mt-2 text-2xl font-bold text-brand-navy">
-            Page Not Found
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Page not found
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            The page you are looking for does not exist or has been moved.
+          <p className="text-sm text-muted-foreground">
+            The page or complaint record you requested does not exist or may
+            have moved.
           </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href="/"
-              className="rounded-lg bg-brand-blue px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark"
-            >
-              Back to Home
-            </Link>
-            <Link
-              href="/feedback"
-              className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-brand-navy hover:bg-slate-50"
-            >
-              Give Feedback
-            </Link>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button asChild size="sm">
+              <Link href="/">Return home</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/track">Track a complaint</Link>
+            </Button>
           </div>
         </div>
       </main>
-      <Footer />
+      <PublicFooter />
     </div>
   );
 }

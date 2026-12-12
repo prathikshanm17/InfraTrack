@@ -1,0 +1,166 @@
+/* InfraTrack Civic Utility Design Tokens
+ * 4px spacing grid, 4px max radius, 1px borders, flat muted status palette.
+ */
+
+:root {
+  /* Core Surfaces & Ink */
+  --bg-canvas: 48 24% 96%;          /* #F7F6F2 */
+  --bg-surface: 0 0% 100%;          /* #FFFFFF */
+  --bg-subtle: 44 21% 92%;          /* #EFECE4 */
+  --ink-primary: 213 14% 12%;       /* #1B1F24 */
+  --ink-secondary: 214 10% 35%;
+  --ink-muted: 214 10% 40%;         /* #5B6470 */
+  --border-hairline: 44 17% 87%;    /* #E3E0D8 */
+
+  /* Brand & Alert Accents */
+  --brand-teal: 180 72% 21%;        /* #0F5C5C */
+  --brand-teal-hover: 180 73% 16%;  /* #0B4747 */
+  --brand-teal-soft: 180 33% 93%;
+  --alert-orange: 17 87% 45%;       /* #D9480F */
+  --alert-orange-soft: 24 100% 95%;
+
+  /* Semantic Status Tokens (pending=gray, verified=teal, assigned=slate blue, in_progress=amber, completed=green, closed=dark gray, rejected=brick red) */
+  --status-pending-bg: 210 14% 94%;
+  --status-pending-fg: 214 12% 34%;
+  --status-pending-border: 214 14% 83%;
+
+  --status-verified-bg: 180 33% 93%;
+  --status-verified-fg: 180 72% 21%;
+  --status-verified-border: 180 32% 78%;
+
+  --status-assigned-bg: 212 48% 93%;
+  --status-assigned-fg: 214 54% 31%;
+  --status-assigned-border: 212 42% 81%;
+
+  --status-in-progress-bg: 42 86% 93%;
+  --status-in-progress-fg: 32 82% 28%;
+  --status-in-progress-border: 42 70% 79%;
+
+  --status-completed-bg: 142 46% 93%;
+  --status-completed-fg: 144 58% 24%;
+  --status-completed-border: 142 38% 78%;
+
+  --status-closed-bg: 215 14% 88%;
+  --status-closed-fg: 215 18% 22%;
+  --status-closed-border: 215 14% 74%;
+
+  --status-rejected-bg: 4 64% 94%;
+  --status-rejected-fg: 4 62% 36%;
+  --status-rejected-border: 4 52% 82%;
+
+  /* Priority Tokens */
+  --priority-low-bg: 210 14% 94%;
+  --priority-low-fg: 214 12% 34%;
+  --priority-medium-bg: 42 86% 93%;
+  --priority-medium-fg: 32 82% 28%;
+  --priority-high-bg: 22 90% 93%;
+  --priority-high-fg: 17 87% 36%;
+  --priority-critical-bg: 4 64% 94%;
+  --priority-critical-fg: 4 62% 36%;
+
+  /* shadcn/ui Mapping */
+  --background: var(--bg-canvas);
+  --foreground: var(--ink-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--ink-primary);
+  --popover: var(--bg-surface);
+  --popover-foreground: var(--ink-primary);
+  --primary: var(--brand-teal);
+  --primary-hover: var(--brand-teal-hover);
+  --primary-foreground: 0 0% 100%;
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--ink-primary);
+  --muted: var(--bg-subtle);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--bg-subtle);
+  --accent-foreground: var(--ink-primary);
+  --destructive: var(--status-rejected-fg);
+  --destructive-foreground: 0 0% 100%;
+  --border: var(--border-hairline);
+  --input: var(--border-hairline);
+  --ring: var(--brand-teal);
+  --radius: 4px;
+
+  /* Typography */
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Elevation (subtle shadow only on popovers and dialogs) */
+  --shadow-popover: 0 4px 12px rgba(27, 31, 36, 0.08);
+}
+
+.dark {
+  --bg-canvas: 216 18% 9%;
+  --bg-surface: 216 16% 12%;
+  --bg-subtle: 216 15% 17%;
+  --ink-primary: 40 20% 95%;
+  --ink-secondary: 215 12% 75%;
+  --ink-muted: 215 10% 62%;
+  --border-hairline: 216 14% 22%;
+
+  --brand-teal: 180 55% 42%;
+  --brand-teal-hover: 180 55% 36%;
+  --brand-teal-soft: 180 35% 18%;
+  --alert-orange: 17 85% 54%;
+  --alert-orange-soft: 17 45% 18%;
+
+  --status-pending-bg: 215 15% 20%;
+  --status-pending-fg: 215 15% 76%;
+  --status-pending-border: 215 15% 30%;
+
+  --status-verified-bg: 180 38% 18%;
+  --status-verified-fg: 180 65% 70%;
+  --status-verified-border: 180 35% 28%;
+
+  --status-assigned-bg: 212 42% 19%;
+  --status-assigned-fg: 210 80% 76%;
+  --status-assigned-border: 212 38% 30%;
+
+  --status-in-progress-bg: 38 45% 18%;
+  --status-in-progress-fg: 42 88% 72%;
+  --status-in-progress-border: 38 40% 28%;
+
+  --status-completed-bg: 144 38% 17%;
+  --status-completed-fg: 142 65% 70%;
+  --status-completed-border: 144 35% 27%;
+
+  --status-closed-bg: 215 16% 16%;
+  --status-closed-fg: 215 14% 70%;
+  --status-closed-border: 215 14% 26%;
+
+  --status-rejected-bg: 4 42% 19%;
+  --status-rejected-fg: 4 76% 74%;
+  --status-rejected-border: 4 38% 30%;
+
+  --priority-low-bg: 215 15% 20%;
+  --priority-low-fg: 215 15% 76%;
+  --priority-medium-bg: 38 45% 18%;
+  --priority-medium-fg: 42 88% 72%;
+  --priority-high-bg: 20 50% 18%;
+  --priority-high-fg: 22 92% 72%;
+  --priority-critical-bg: 4 45% 20%;
+  --priority-critical-fg: 4 82% 76%;
+
+  --background: var(--bg-canvas);
+  --foreground: var(--ink-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--ink-primary);
+  --popover: var(--bg-surface);
+  --popover-foreground: var(--ink-primary);
+  --primary: var(--brand-teal);
+  --primary-hover: var(--brand-teal-hover);
+  --primary-foreground: 216 18% 9%;
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--ink-primary);
+  --muted: var(--bg-subtle);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--bg-subtle);
+  --accent-foreground: var(--ink-primary);
+  --destructive: 4 62% 42%;
+  --destructive-foreground: 0 0% 100%;
+  --border: var(--border-hairline);
+  --input: var(--border-hairline);
+  --ring: var(--brand-teal);
+
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.35);
+}

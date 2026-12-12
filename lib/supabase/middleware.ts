@@ -1,12 +1,32 @@
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import type { Database } from "@/types/database";
+import { getRoleHomePath } from "@/lib/auth/guards";
+import { getSupabaseEnv } from "@/lib/env";
+import type { UserRole } from "@/types/domain";
 
-const CITIZEN_PROTECTED_PREFIXES = ["/feedback", "/my-feedback"];
-const AUTH_ROUTES = ["/login", "/register"];
+type CookieToSet = {
+  name: string;
+  value: string;
+  options: CookieOptions;
+};
+
+const ROLE_ROUTE_PREFIXES: Array<{ prefix: string; role: UserRole }> = [
+  { prefix: "/citizen", role: "citizen" },
+  { prefix: "/admin", role: "admin" },
+  { prefix: "/worker", role: "worker" },
+];
+
+const AUTH_ROUTES = ["/login", "/register", "/forgot-password"];
 
 function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function normalizeRole(raw: unknown): UserRole {
+  if (raw === "admin" || raw === "worker" || raw === "citizen") {
+    return raw;
+  }
+  return "citizen";
 }
 
 export async function updateSession(request: NextRequest) {
@@ -14,20 +34,17 @@ export async function updateSession(request: NextRequest) {
     request,
   });
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  // Allow public browsing if env vars are not configured yet during setup
-  if (!supabaseUrl || !supabaseAnonKey) {
+  const env = getSupabaseEnv();
+  if (!env.isConfigured) {
     return supabaseResponse;
   }
 
-  const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+  const supabase = createServerClient(env.url, env.anonKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet: CookieToSet[]) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value)
         );
@@ -41,57 +58,68 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Always validate the session via getUser() on the server
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Validate session on the server (prefer local getClaims when available, fallback to getUser)
+  const authApi = supabase.auth as unknown as {
+    getClaims?: () => Promise<{ data?: { claims?: { sub?: string } } | null }>;
+    getUser: typeof supabase.auth.getUser;
+  };
+  let userId: string | null = null;
+  if (typeof authApi.getClaims === "function") {
+    const claimsRes = await authApi.getClaims();
+    userId = claimsRes.data?.claims?.sub ?? null;
+  } else {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id ?? null;
+  }
 
   const { pathname } = request.nextUrl;
-  const isAdminRoute = matchesPrefix(pathname, "/admin");
-  const isCitizenRoute = CITIZEN_PROTECTED_PREFIXES.some((prefix) =>
-    matchesPrefix(pathname, prefix)
+  const matchedGuard = ROLE_ROUTE_PREFIXES.find((entry) =>
+    matchesPrefix(pathname, entry.prefix)
   );
   const isAuthRoute = AUTH_ROUTES.some((route) =>
     matchesPrefix(pathname, route)
   );
 
-  // Unauthenticated access to protected routes -> redirect to /login
-  if (!user && (isAdminRoute || isCitizenRoute)) {
+  const redirectWithCookies = (url: URL) => {
+    const redirectRes = NextResponse.redirect(url);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectRes.cookies.set(cookie);
+    });
+    return redirectRes;
+  };
+
+  if (!userId && matchedGuard) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("redirect", pathname);
-    return NextResponse.redirect(loginUrl);
+    return redirectWithCookies(loginUrl);
   }
 
-  // Admin route protection -> verify role === 'admin' in profiles
-  if (user && isAdminRoute) {
+  if (userId && (matchedGuard || isAuthRoute)) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role")
-      .eq("id", user.id)
+      .eq("id", userId)
       .single();
 
-    if (profile?.role !== "admin") {
-      const homeUrl = request.nextUrl.clone();
-      homeUrl.pathname = "/";
-      homeUrl.searchParams.set("error", "admin_required");
-      return NextResponse.redirect(homeUrl);
+    const userRole = normalizeRole(profile?.role);
+    const homePath = getRoleHomePath(userRole);
+
+    if (matchedGuard && userRole !== matchedGuard.role) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = homePath;
+      redirectUrl.search = "";
+      return redirectWithCookies(redirectUrl);
     }
-  }
 
-  // Redirect already-signed-in users away from /login and /register
-  if (user && isAuthRoute) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    const destinationUrl = request.nextUrl.clone();
-    destinationUrl.pathname =
-      profile?.role === "admin" ? "/admin" : "/feedback";
-    destinationUrl.search = "";
-    return NextResponse.redirect(destinationUrl);
+    if (isAuthRoute) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = homePath;
+      redirectUrl.search = "";
+      return redirectWithCookies(redirectUrl);
+    }
   }
 
   return supabaseResponse;

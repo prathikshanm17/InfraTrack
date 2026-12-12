@@ -1,23 +1,25 @@
-import { NavbarServer } from "@/components/NavbarServer";
-import { Footer } from "@/components/Footer";
-import { AdminNav } from "@/components/admin/AdminNav";
-import { requireAdmin } from "@/lib/supabase/admin";
+import { RoleShell } from "@/components/shared/RoleShell";
+import { listUserNotifications } from "@/lib/data/notifications";
+import { requirePageRole } from "@/lib/data/profiles";
+
+export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
-  await requireAdmin();
+}) {
+  const profile = await requirePageRole(["admin"], "/admin");
+  const notifications = await listUserNotifications(profile.id, 15);
 
   return (
-    <div className="min-h-screen flex flex-col bg-brand-surface text-brand-ink">
-      <NavbarServer />
-      <AdminNav />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
-        {children}
-      </main>
-      <Footer />
-    </div>
+    <RoleShell
+      role="admin"
+      userId={profile.id}
+      userName={profile.fullName}
+      notifications={notifications}
+    >
+      {children}
+    </RoleShell>
   );
 }

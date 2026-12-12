@@ -1,34 +1,35 @@
 import type { Metadata } from "next";
-import { NavbarServer } from "@/components/NavbarServer";
-import { Footer } from "@/components/Footer";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { mapAuthCallbackErrorMessage } from "@/lib/auth/errors";
 
 export const metadata: Metadata = {
-  title: "Login – InfraTrack",
-  description: "Sign in to InfraTrack to submit or review infrastructure feedback.",
+  title: "Sign In",
 };
 
-interface LoginPageProps {
+export default async function LoginPage({
+  searchParams,
+}: {
   searchParams: Promise<{ redirect?: string; error?: string }>;
-}
-
-export default async function LoginPage({ searchParams }: LoginPageProps) {
+}) {
   const params = await searchParams;
-  const initialError =
-    params.error === "auth_callback_failed"
-      ? "Email confirmation failed or expired. Please try signing in or registering again."
-      : undefined;
+  const callbackError = mapAuthCallbackErrorMessage(params.error);
 
   return (
-    <div className="min-h-screen flex flex-col bg-brand-auth-surface">
-      <NavbarServer />
-      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:px-6">
-        <LoginForm
-          redirectTo={params.redirect}
-          initialError={initialError}
-        />
-      </main>
-      <Footer />
-    </div>
+    <AuthShell
+      title="Sign in to InfraTrack"
+      description="Access your citizen, worker, or municipal administrator workspace."
+      showRoles
+    >
+      {callbackError ? (
+        <p
+          role="alert"
+          className="mb-4 rounded-[4px] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+        >
+          {callbackError}
+        </p>
+      ) : null}
+      <LoginForm redirectTo={params.redirect} />
+    </AuthShell>
   );
 }

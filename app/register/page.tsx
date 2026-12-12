@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
-import { NavbarServer } from "@/components/NavbarServer";
-import { Footer } from "@/components/Footer";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { RegisterForm } from "@/components/auth/RegisterForm";
 
 export const metadata: Metadata = {
-  title: "Register – InfraTrack",
-  description: "Create your InfraTrack citizen account to report infrastructure issues.",
+  title: "Register",
 };
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-brand-auth-surface">
-      <NavbarServer />
-      <main className="flex-1 flex items-center justify-center px-4 py-10 sm:px-6">
-        <RegisterForm />
-      </main>
-      <Footer />
-    </div>
+    <AuthShell
+      title="Create a citizen account"
+      description="Report potholes, streetlight outages, or water leaks and track municipal repairs."
+      showRoles
+    >
+      <RegisterForm />
+    </AuthShell>
   );
 }

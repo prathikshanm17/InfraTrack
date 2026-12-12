@@ -1,182 +1,841 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { verifyAdminForAction } from "@/lib/supabase/admin";
+import { recordAuditLog } from "@/lib/data/admin";
+import { createNotificationRecord } from "@/lib/data/notifications";
+import { verifyActionRole } from "@/lib/data/profiles";
+import { canTransitionStatus } from "@/lib/status";
+import { createClient } from "@/lib/supabase/server";
 import {
-  createQuestionSchema,
-  toggleQuestionSchema,
-  updateFeedbackStatusSchema,
-  updateQuestionSchema,
-  type CreateQuestionInput,
-  type UpdateFeedbackStatusInput,
-  type UpdateQuestionInput,
+  createServiceClient,
+  getMissingServiceRoleMessage,
+} from "@/lib/supabase/service";
+import {
+  assetUpsertSchema,
+  assignWorkerSchema,
+  createWorkerSchema,
+  rejectComplaintSchema,
+  sendBackComplaintSchema,
+  updateInternalNoteSchema,
+  verifyComplaintSchema,
+  type AssetUpsertInput,
+  type AssignWorkerInput,
+  type CreateWorkerInput,
+  type RejectComplaintInput,
+  type SendBackComplaintInput,
+  type VerifyComplaintInput,
 } from "@/lib/validations/admin";
+import type { ActionResult } from "@/types/action";
+import type { ComplaintStatus } from "@/types/domain";
 
-export interface AdminActionResult {
-  success: boolean;
-  message: string;
-}
+export async function verifyComplaintAction(
+  input: VerifyComplaintInput
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
 
-export async function updateFeedbackStatusAction(
-  input: UpdateFeedbackStatusInput
-): Promise<AdminActionResult> {
-  const parsed = updateFeedbackStatusSchema.safeParse(input);
+  const parsed = verifyComplaintSchema.safeParse(input);
   if (!parsed.success) {
     return {
-      success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid status update.",
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid verification input.",
     };
   }
 
-  const auth = await verifyAdminForAction();
-  if (!auth.ok) {
-    return { success: false, message: auth.error };
+  const supabase = await createClient();
+  const { data: complaint } = await supabase
+    .from("complaints")
+    .select("id, code, status, citizen_id")
+    .eq("id", parsed.data.complaintId)
+    .single();
+
+  if (!complaint) return { ok: false, error: "Complaint not found." };
+
+  const fromStatus = complaint.status as ComplaintStatus;
+  if (!canTransitionStatus(fromStatus, "verified", "admin")) {
+    return {
+      ok: false,
+      error: `Cannot verify complaint from '${fromStatus}' status.`,
+    };
   }
 
-  const { feedbackId, status, adminNote } = parsed.data;
-  const { error } = await auth.supabase
-    .from("feedback")
+  const { error } = await supabase
+    .from("complaints")
     .update({
-      status,
-      admin_note: adminNote?.trim() ? adminNote.trim() : null,
+      status: "verified",
+      priority: parsed.data.priority,
+      sla_due_at: parsed.data.slaDueAt
+        ? new Date(parsed.data.slaDueAt).toISOString()
+        : null,
+      internal_note: parsed.data.internalNote,
     })
-    .eq("id", feedbackId);
+    .eq("id", parsed.data.complaintId);
 
-  if (error) {
-    return {
-      success: false,
-      message: `Failed to update feedback: ${error.message}`,
-    };
-  }
+  if (error) return { ok: false, error: error.message };
 
-  revalidatePath("/admin");
-  revalidatePath("/my-feedback");
-
-  return {
-    success: true,
-    message: "Feedback status and admin note updated.",
-  };
-}
-
-export async function createQuestionAction(
-  input: CreateQuestionInput
-): Promise<AdminActionResult> {
-  const parsed = createQuestionSchema.safeParse(input);
-  if (!parsed.success) {
-    return {
-      success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid question details.",
-    };
-  }
-
-  const auth = await verifyAdminForAction();
-  if (!auth.ok) {
-    return { success: false, message: auth.error };
-  }
-
-  const { categoryId, text, sortOrder } = parsed.data;
-  const { error } = await auth.supabase.from("questions").insert({
-    category_id: categoryId,
-    text,
-    sort_order: sortOrder,
-    is_active: true,
+  await supabase.from("status_history").insert({
+    complaint_id: parsed.data.complaintId,
+    from_status: fromStatus,
+    to_status: "verified",
+    changed_by: auth.profile.id,
+    note: `Verified with ${parsed.data.priority} priority.`,
   });
 
-  if (error) {
-    return {
-      success: false,
-      message: `Could not create question: ${error.message}`,
-    };
-  }
+  await createNotificationRecord({
+    userId: String(complaint.citizen_id),
+    title: `${complaint.code} verified`,
+    body: `Your complaint has been verified (${parsed.data.priority} priority) and queued for dispatch.`,
+    href: `/citizen/complaints/${complaint.id}`,
+  });
 
-  revalidatePath("/admin/questions");
-  revalidatePath("/feedback");
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "verify_complaint",
+    entityType: "complaint",
+    entityId: String(complaint.code),
+    details: { priority: parsed.data.priority, slaDueAt: parsed.data.slaDueAt },
+  });
 
-  return {
-    success: true,
-    message: "Question added successfully.",
-  };
+  revalidatePath("/admin");
+  revalidatePath("/admin/complaints");
+  revalidatePath("/admin/audit-log");
+  return { ok: true, data: { message: `${complaint.code} verified.` } };
 }
 
-export async function updateQuestionAction(
-  input: UpdateQuestionInput
-): Promise<AdminActionResult> {
-  const parsed = updateQuestionSchema.safeParse(input);
+export async function rejectComplaintAction(
+  input: RejectComplaintInput
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = rejectComplaintSchema.safeParse(input);
   if (!parsed.success) {
     return {
-      success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid question update.",
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Provide a rejection reason.",
     };
   }
 
-  const auth = await verifyAdminForAction();
-  if (!auth.ok) {
-    return { success: false, message: auth.error };
+  const supabase = await createClient();
+  const { data: complaint } = await supabase
+    .from("complaints")
+    .select("id, code, status, citizen_id")
+    .eq("id", parsed.data.complaintId)
+    .single();
+
+  if (!complaint) return { ok: false, error: "Complaint not found." };
+
+  const fromStatus = complaint.status as ComplaintStatus;
+  if (!canTransitionStatus(fromStatus, "rejected", "admin")) {
+    return {
+      ok: false,
+      error: `Cannot reject complaint from '${fromStatus}' status.`,
+    };
   }
 
-  const { questionId, categoryId, text, sortOrder } = parsed.data;
-  const { error } = await auth.supabase
-    .from("questions")
+  const { error } = await supabase
+    .from("complaints")
     .update({
-      category_id: categoryId,
-      text,
-      sort_order: sortOrder,
+      status: "rejected",
+      rejection_reason: parsed.data.reason,
     })
-    .eq("id", questionId);
+    .eq("id", parsed.data.complaintId);
 
-  if (error) {
+  if (error) return { ok: false, error: error.message };
+
+  await supabase.from("status_history").insert({
+    complaint_id: parsed.data.complaintId,
+    from_status: fromStatus,
+    to_status: "rejected",
+    changed_by: auth.profile.id,
+    note: `Rejected: ${parsed.data.reason}`,
+  });
+
+  await createNotificationRecord({
+    userId: String(complaint.citizen_id),
+    title: `${complaint.code} rejected`,
+    body: parsed.data.reason,
+    href: `/citizen/complaints/${complaint.id}`,
+  });
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "reject_complaint",
+    entityType: "complaint",
+    entityId: String(complaint.code),
+    details: { reason: parsed.data.reason },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/complaints");
+  revalidatePath("/admin/audit-log");
+  return { ok: true, data: { message: `${complaint.code} rejected.` } };
+}
+
+export async function assignWorkerAction(
+  input: AssignWorkerInput
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = assignWorkerSchema.safeParse(input);
+  if (!parsed.success) {
     return {
-      success: false,
-      message: `Could not update question: ${error.message}`,
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid assignment details.",
     };
   }
 
-  revalidatePath("/admin/questions");
-  revalidatePath("/feedback");
+  const supabase = await createClient();
+  const [complaintRes, workerRes] = await Promise.all([
+    supabase
+      .from("complaints")
+      .select("id, code, status, citizen_id, title, assigned_worker_id")
+      .eq("id", parsed.data.complaintId)
+      .single(),
+    supabase
+      .from("profiles")
+      .select("id, full_name, role")
+      .eq("id", parsed.data.workerId)
+      .eq("role", "worker")
+      .single(),
+  ]);
 
+  if (!complaintRes.data) return { ok: false, error: "Complaint not found." };
+  if (!workerRes.data) {
+    return { ok: false, error: "Selected worker account not found." };
+  }
+
+  const complaint = complaintRes.data;
+  const worker = workerRes.data;
+  const fromStatus = complaint.status as ComplaintStatus;
+  const previousWorkerId = complaint.assigned_worker_id
+    ? String(complaint.assigned_worker_id)
+    : null;
+
+  if (!canTransitionStatus(fromStatus, "assigned", "admin")) {
+    return {
+      ok: false,
+      error: `Cannot assign worker from '${fromStatus}' status.`,
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const isFromPending = fromStatus === "pending";
+  const isReassign = fromStatus === "assigned";
+
+  const { error } = await supabase
+    .from("complaints")
+    .update({
+      status: "assigned",
+      assigned_worker_id: worker.id,
+      priority: parsed.data.priority,
+      sla_due_at: parsed.data.slaDueAt
+        ? new Date(parsed.data.slaDueAt).toISOString()
+        : null,
+      internal_note: parsed.data.internalNote,
+      ...(isFromPending ? { verified_at: nowIso } : {}),
+      assigned_at: nowIso,
+    })
+    .eq("id", complaint.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  await supabase.from("assignments").insert({
+    complaint_id: complaint.id,
+    worker_id: worker.id,
+    assigned_by: auth.profile.id,
+  });
+
+  if (isFromPending) {
+    await supabase.from("status_history").insert([
+      {
+        complaint_id: complaint.id,
+        from_status: "pending",
+        to_status: "verified",
+        changed_by: auth.profile.id,
+        note: "Verified and assigned by admin.",
+        created_at: nowIso,
+      },
+      {
+        complaint_id: complaint.id,
+        from_status: "verified",
+        to_status: "assigned",
+        changed_by: auth.profile.id,
+        note: `Assigned to ${worker.full_name}.`,
+        created_at: nowIso,
+      },
+    ]);
+  } else {
+    await supabase.from("status_history").insert({
+      complaint_id: complaint.id,
+      from_status: fromStatus,
+      to_status: "assigned",
+      changed_by: auth.profile.id,
+      note: isReassign
+        ? `Reassigned to ${worker.full_name}.`
+        : `Assigned to ${worker.full_name}.`,
+      created_at: nowIso,
+    });
+  }
+
+  const notifications = [
+    createNotificationRecord({
+      userId: String(complaint.citizen_id),
+      title: isReassign
+        ? `${complaint.code} reassigned`
+        : `${complaint.code} assigned`,
+      body: `Field crew member ${worker.full_name} is assigned to your report.`,
+      href: `/citizen/complaints/${complaint.id}`,
+    }),
+    createNotificationRecord({
+      userId: String(worker.id),
+      title: `New task: ${complaint.code}`,
+      body: `${complaint.title} (${parsed.data.priority} priority).`,
+      href: `/worker/tasks/${complaint.id}`,
+    }),
+  ];
+
+  if (isReassign && previousWorkerId && previousWorkerId !== worker.id) {
+    notifications.push(
+      createNotificationRecord({
+        userId: previousWorkerId,
+        title: `${complaint.code} reassigned`,
+        body: `This task has been reassigned to ${worker.full_name}.`,
+        href: `/worker`,
+      })
+    );
+  }
+
+  await Promise.all(notifications);
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: isReassign ? "reassign_worker" : "assign_worker",
+    entityType: "complaint",
+    entityId: String(complaint.code),
+    details: {
+      workerId: worker.id,
+      workerName: worker.full_name,
+      previousWorkerId,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/complaints");
+  revalidatePath("/admin/workers");
+  revalidatePath("/worker");
+  revalidatePath("/admin/audit-log");
   return {
-    success: true,
-    message: "Question updated successfully.",
+    ok: true,
+    data: {
+      message: isReassign
+        ? `Reassigned ${complaint.code} to ${worker.full_name}.`
+        : `Assigned ${complaint.code} to ${worker.full_name}.`,
+    },
   };
 }
 
-export async function toggleQuestionActiveAction(input: {
-  questionId: string;
-  isActive: boolean;
-}): Promise<AdminActionResult> {
-  const parsed = toggleQuestionSchema.safeParse(input);
+export async function adminCloseComplaintAction(
+  complaintId: string
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  const { data: complaint } = await supabase
+    .from("complaints")
+    .select("id, code, status, citizen_id")
+    .eq("id", complaintId)
+    .single();
+
+  if (!complaint) return { ok: false, error: "Complaint not found." };
+
+  const fromStatus = complaint.status as ComplaintStatus;
+  if (!canTransitionStatus(fromStatus, "closed", "admin")) {
+    return {
+      ok: false,
+      error: `Cannot close complaint from '${fromStatus}' status.`,
+    };
+  }
+
+  const { count: afterCount } = await supabase
+    .from("complaint_photos")
+    .select("id", { count: "exact", head: true })
+    .eq("complaint_id", complaintId)
+    .eq("kind", "after");
+
+  if ((afterCount ?? 0) < 1) {
+    return {
+      ok: false,
+      error: "Cannot close issue without at least 1 after photo from the worker.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("complaints")
+    .update({ status: "closed", closed_at: new Date().toISOString() })
+    .eq("id", complaintId);
+
+  if (error) return { ok: false, error: error.message };
+
+  await supabase.from("status_history").insert({
+    complaint_id: complaintId,
+    from_status: fromStatus,
+    to_status: "closed",
+    changed_by: auth.profile.id,
+    note: "Closed by municipal administrator after reviewing after photos.",
+  });
+
+  await createNotificationRecord({
+    userId: String(complaint.citizen_id),
+    title: `${complaint.code} closed`,
+    body: "Your complaint has been closed. You can submit a rating anytime.",
+    href: `/citizen/complaints/${complaint.id}`,
+  });
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "close_complaint",
+    entityType: "complaint",
+    entityId: String(complaint.code),
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/complaints");
+  revalidatePath("/admin/audit-log");
+  return { ok: true, data: { message: `${complaint.code} closed.` } };
+}
+
+export async function sendBackToWorkerAction(
+  input: SendBackComplaintInput
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = sendBackComplaintSchema.safeParse(input);
   if (!parsed.success) {
     return {
-      success: false,
-      message: "Invalid question toggle request.",
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Enter a reason to send back.",
     };
   }
 
-  const auth = await verifyAdminForAction();
-  if (!auth.ok) {
-    return { success: false, message: auth.error };
-  }
+  const supabase = await createClient();
+  const { data: complaint } = await supabase
+    .from("complaints")
+    .select("id, code, status, citizen_id, assigned_worker_id")
+    .eq("id", parsed.data.complaintId)
+    .single();
 
-  const { questionId, isActive } = parsed.data;
-  const { error } = await auth.supabase
-    .from("questions")
-    .update({ is_active: isActive })
-    .eq("id", questionId);
+  if (!complaint) return { ok: false, error: "Complaint not found." };
 
-  if (error) {
+  const fromStatus = complaint.status as ComplaintStatus;
+  if (!canTransitionStatus(fromStatus, "in_progress", "admin")) {
     return {
-      success: false,
-      message: `Could not update question status: ${error.message}`,
+      ok: false,
+      error: `Cannot send back complaint from '${fromStatus}' status.`,
     };
   }
 
-  revalidatePath("/admin/questions");
-  revalidatePath("/feedback");
+  const { error } = await supabase
+    .from("complaints")
+    .update({ status: "in_progress" })
+    .eq("id", complaint.id);
 
+  if (error) return { ok: false, error: error.message };
+
+  await supabase.from("status_history").insert({
+    complaint_id: complaint.id,
+    from_status: fromStatus,
+    to_status: "in_progress",
+    changed_by: auth.profile.id,
+    note: `Sent back to worker: ${parsed.data.reason}`,
+  });
+
+  const notifications = [
+    createNotificationRecord({
+      userId: String(complaint.citizen_id),
+      title: `${complaint.code} returned for rework`,
+      body: "Administrator requested additional repair work before closing.",
+      href: `/citizen/complaints/${complaint.id}`,
+    }),
+  ];
+
+  if (complaint.assigned_worker_id) {
+    notifications.push(
+      createNotificationRecord({
+        userId: String(complaint.assigned_worker_id),
+        title: `${complaint.code} sent back by Admin`,
+        body: parsed.data.reason,
+        href: `/worker/tasks/${complaint.id}`,
+      })
+    );
+  }
+
+  await Promise.all(notifications);
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "send_back_complaint",
+    entityType: "complaint",
+    entityId: String(complaint.code),
+    details: { reason: parsed.data.reason },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/complaints");
+  revalidatePath("/worker");
+  revalidatePath(`/worker/tasks/${complaint.id}`);
+  revalidatePath("/admin/audit-log");
   return {
-    success: true,
-    message: isActive
-      ? "Question activated."
-      : "Question deactivated.",
+    ok: true,
+    data: { message: `${complaint.code} sent back to worker.` },
+  };
+}
+
+export async function updateInternalNoteAction(input: {
+  complaintId: string;
+  internalNote: string;
+}): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = updateInternalNoteSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid internal note.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("complaints")
+    .update({ internal_note: parsed.data.internalNote || null })
+    .eq("id", parsed.data.complaintId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/admin/complaints");
+  return { ok: true, data: { message: "Internal note saved." } };
+}
+
+export async function requestNewPhotoAction(
+  complaintId: string
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  const { data: complaint } = await supabase
+    .from("complaints")
+    .select("id, code, status, citizen_id")
+    .eq("id", complaintId)
+    .single();
+
+  if (!complaint) return { ok: false, error: "Complaint not found." };
+
+  await supabase.from("status_history").insert({
+    complaint_id: complaintId,
+    from_status: complaint.status,
+    to_status: complaint.status,
+    changed_by: auth.profile.id,
+    note: "Administrator requested a clearer site photo from the citizen.",
+  });
+
+  await createNotificationRecord({
+    userId: String(complaint.citizen_id),
+    title: `${complaint.code}: clearer site photo requested`,
+    body: "Please submit a clear on-site photo so municipal engineers can verify the exact location.",
+    href: `/citizen/complaints/${complaint.id}`,
+  });
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "request_new_photo",
+    entityType: "complaint",
+    entityId: String(complaint.code),
+  });
+
+  revalidatePath("/admin/complaints");
+  revalidatePath("/admin/audit-log");
+  return {
+    ok: true,
+    data: { message: `Photo request sent to citizen for ${complaint.code}.` },
+  };
+}
+
+export async function saveAssetAction(
+  input: AssetUpsertInput
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = assetUpsertSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid asset details.",
+    };
+  }
+
+  const supabase = await createClient();
+  const payload = {
+    code: parsed.data.code,
+    name: parsed.data.name,
+    category: parsed.data.category,
+    ward: parsed.data.ward,
+    condition_score: parsed.data.conditionScore,
+    lat: parsed.data.lat,
+    lng: parsed.data.lng,
+  };
+
+  if (parsed.data.id) {
+    const { error } = await supabase
+      .from("assets")
+      .update(payload)
+      .eq("id", parsed.data.id);
+    if (error) return { ok: false, error: error.message };
+  } else {
+    const { error } = await supabase.from("assets").insert(payload);
+    if (error) return { ok: false, error: error.message };
+  }
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: parsed.data.id ? "update_asset" : "create_asset",
+    entityType: "asset",
+    entityId: parsed.data.code,
+    details: { name: parsed.data.name, ward: parsed.data.ward },
+  });
+
+  revalidatePath("/admin/assets");
+  revalidatePath("/citizen/assets");
+  revalidatePath("/admin/audit-log");
+  return {
+    ok: true,
+    data: {
+      message: parsed.data.id ? "Asset updated." : "Asset created.",
+    },
+  };
+}
+
+export async function deleteAssetAction(
+  assetId: string,
+  assetCode: string
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("assets").delete().eq("id", assetId);
+  if (error) return { ok: false, error: error.message };
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "delete_asset",
+    entityType: "asset",
+    entityId: assetCode,
+  });
+
+  revalidatePath("/admin/assets");
+  revalidatePath("/citizen/assets");
+  revalidatePath("/admin/audit-log");
+  return { ok: true, data: { message: `Asset ${assetCode} deleted.` } };
+}
+
+function generateTemporaryPassword(): string {
+  const raw = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  return `Infra#${raw}9`;
+}
+
+export async function createWorkerAction(
+  input: CreateWorkerInput
+): Promise<
+  ActionResult<{
+    message: string;
+    tempPassword: string;
+    email: string;
+    fullName: string;
+  }>
+> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = createWorkerSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid worker details.",
+    };
+  }
+
+  const serviceClient = createServiceClient();
+  if (!serviceClient) {
+    return {
+      ok: false,
+      error: getMissingServiceRoleMessage(),
+    };
+  }
+
+  const tempPassword = generateTemporaryPassword();
+
+  const { data: created, error: createError } =
+    await serviceClient.auth.admin.createUser({
+      email: parsed.data.email,
+      password: tempPassword,
+      email_confirm: true,
+      user_metadata: {
+        full_name: parsed.data.fullName,
+        phone: parsed.data.phone,
+        must_change_password: true,
+        is_active: true,
+      },
+    });
+
+  if (createError || !created.user) {
+    return {
+      ok: false,
+      error: createError?.message ?? "Failed to create worker account.",
+    };
+  }
+
+  const { error: roleError } = await serviceClient
+    .from("profiles")
+    .upsert(
+      {
+        id: created.user.id,
+        full_name: parsed.data.fullName,
+        phone: parsed.data.phone,
+        role: "worker",
+        assigned_categories: parsed.data.assignedCategories,
+        assigned_area: parsed.data.assignedArea,
+        must_change_password: true,
+        is_active: true,
+      },
+      { onConflict: "id" }
+    );
+
+  if (roleError) {
+    return { ok: false, error: roleError.message };
+  }
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "create_worker",
+    entityType: "user",
+    entityId: created.user.id,
+    details: {
+      fullName: parsed.data.fullName,
+      email: parsed.data.email,
+      assignedCategories: parsed.data.assignedCategories,
+      assignedArea: parsed.data.assignedArea,
+    },
+  });
+
+  revalidatePath("/admin/workers");
+  revalidatePath("/admin/users");
+  revalidatePath("/admin/audit-log");
+  return {
+    ok: true,
+    data: {
+      message: `Worker ${parsed.data.fullName} created.`,
+      tempPassword,
+      email: parsed.data.email,
+      fullName: parsed.data.fullName,
+    },
+  };
+}
+
+export async function toggleWorkerActiveAction(
+  workerId: string,
+  nextActive: boolean
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const serviceClient = createServiceClient();
+  if (!serviceClient) {
+    return { ok: false, error: getMissingServiceRoleMessage() };
+  }
+
+  const { error: authErr } = await serviceClient.auth.admin.updateUserById(
+    workerId,
+    {
+      ban_duration: nextActive ? "none" : "876000h",
+      user_metadata: { is_active: nextActive },
+    }
+  );
+  if (authErr) {
+    return { ok: false, error: authErr.message };
+  }
+
+  await serviceClient
+    .from("profiles")
+    .update({ is_active: nextActive })
+    .eq("id", workerId);
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: nextActive ? "activate_worker" : "deactivate_worker",
+    entityType: "user",
+    entityId: workerId,
+  });
+
+  revalidatePath("/admin/workers");
+  revalidatePath("/admin/users");
+  revalidatePath("/admin/audit-log");
+  return {
+    ok: true,
+    data: {
+      message: nextActive ? "Worker account activated." : "Worker deactivated.",
+    },
+  };
+}
+
+export async function resetWorkerPasswordAction(
+  workerId: string
+): Promise<ActionResult<{ message: string; tempPassword: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const serviceClient = createServiceClient();
+  if (!serviceClient) {
+    return { ok: false, error: getMissingServiceRoleMessage() };
+  }
+
+  const tempPassword = generateTemporaryPassword();
+  const { error: authErr } = await serviceClient.auth.admin.updateUserById(
+    workerId,
+    {
+      password: tempPassword,
+      user_metadata: { must_change_password: true },
+    }
+  );
+  if (authErr) {
+    return { ok: false, error: authErr.message };
+  }
+
+  await serviceClient
+    .from("profiles")
+    .update({ must_change_password: true })
+    .eq("id", workerId);
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "reset_worker_password",
+    entityType: "user",
+    entityId: workerId,
+  });
+
+  revalidatePath("/admin/workers");
+  revalidatePath("/admin/audit-log");
+  return {
+    ok: true,
+    data: {
+      message: "Temporary password generated.",
+      tempPassword,
+    },
   };
 }

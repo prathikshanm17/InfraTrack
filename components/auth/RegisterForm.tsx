@@ -1,338 +1,184 @@
 "use client";
 
-import { useState } from "react";
+import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { registerAction } from "@/app/auth/actions";
-import { registerSchema, type RegisterInput } from "@/lib/validations/auth";
-import { cn } from "@/lib/utils";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export function RegisterForm() {
   const router = useRouter();
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [confirmationSent, setConfirmationSent] = useState(false);
+  const [fullName, setFullName] = React.useState("");
+  const [email, setEmail] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = React.useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string[]>>({});
+  const [pending, setPending] = React.useState(false);
 
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors, isSubmitting },
-  } = useForm<RegisterInput>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      fullName: "",
-      email: "",
-      phone: "",
-      password: "",
-      confirmPassword: "",
-    },
-  });
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+    setFieldErrors({});
+    setPending(true);
 
-  const onSubmit = async (values: RegisterInput) => {
-    setServerError(null);
-    const result = await registerAction(values);
+    const res = await registerAction({
+      fullName,
+      email,
+      phone,
+      password,
+      confirmPassword,
+    });
+    setPending(false);
 
-    if (!result.success) {
-      if (result.fieldErrors) {
-        Object.entries(result.fieldErrors).forEach(([field, messages]) => {
-          if (messages && messages.length > 0) {
-            setError(field as keyof RegisterInput, {
-              type: "server",
-              message: messages[0],
-            });
-          }
-        });
-      }
-      setServerError(result.message);
-      toast.error(result.message);
+    if (!res.ok) {
+      setError(res.error);
+      if (res.fieldErrors) setFieldErrors(res.fieldErrors);
       return;
     }
 
-    toast.success(result.message);
-
-    if (result.requiresEmailConfirmation) {
-      setConfirmationSent(true);
+    if (res.data.requiresEmailConfirmation) {
+      setSuccessMsg(res.data.message);
+      toast.success("Confirmation email sent");
       return;
     }
 
-    router.push(result.redirectTo ?? "/feedback");
+    toast.success("Account created");
+    router.push(res.data.redirectTo ?? "/citizen");
     router.refresh();
-  };
-
-  if (confirmationSent) {
-    return (
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-card sm:p-8 text-center space-y-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-          <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
-        </div>
-        <h1 className="text-2xl font-bold text-brand-navy">
-          Check your email
-        </h1>
-        <p className="text-sm text-slate-600 leading-relaxed">
-          We sent a confirmation link to your email address. Please confirm your
-          account, then sign in to start submitting infrastructure feedback.
-        </p>
-        <Link
-          href="/login"
-          className="inline-flex w-full items-center justify-center rounded-lg bg-brand-blue px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-blue-dark"
-        >
-          Go to Login
-        </Link>
-      </div>
-    );
   }
 
   return (
-    <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-card sm:p-8">
-      <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold text-brand-navy sm:text-3xl">
-          Create Account
-        </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Join InfraTrack to monitor and improve public infrastructure
-        </p>
-      </div>
-
-      {serverError && (
-        <div
-          role="alert"
-          className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
-          {serverError}
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-        <div>
-          <label
-            htmlFor="register-full-name"
-            className="mb-1.5 block text-sm font-semibold text-brand-ink"
+    <div className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {error ? (
+          <div
+            role="alert"
+            className="rounded-[4px] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
           >
-            Full Name
-          </label>
-          <input
-            id="register-full-name"
-            type="text"
+            {error}
+          </div>
+        ) : null}
+
+        {successMsg ? (
+          <div
+            role="status"
+            className="rounded-[4px] border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-primary"
+          >
+            {successMsg}
+          </div>
+        ) : null}
+
+        <div className="space-y-1.5">
+          <Label htmlFor="reg-name">Full name</Label>
+          <Input
+            id="reg-name"
+            name="fullName"
             autoComplete="name"
-            placeholder="Enter your full name"
-            aria-invalid={Boolean(errors.fullName)}
-            aria-describedby={
-              errors.fullName ? "register-full-name-error" : undefined
-            }
-            className={cn(
-              "w-full rounded-lg border px-3.5 py-2.5 text-sm text-brand-ink placeholder:text-slate-400 focus:outline-none focus:ring-2",
-              errors.fullName
-                ? "border-red-500 focus:ring-red-200"
-                : "border-slate-300 focus:border-brand-blue focus:ring-brand-blue/20"
-            )}
-            {...register("fullName")}
+            placeholder="Your full name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            required
           />
-          {errors.fullName && (
-            <p
-              id="register-full-name-error"
-              role="alert"
-              className="mt-1.5 text-xs font-medium text-red-600"
-            >
-              {errors.fullName.message}
-            </p>
-          )}
+          {fieldErrors.fullName?.[0] ? (
+            <p className="text-xs text-destructive">{fieldErrors.fullName[0]}</p>
+          ) : null}
         </div>
 
-        <div>
-          <label
-            htmlFor="register-email"
-            className="mb-1.5 block text-sm font-semibold text-brand-ink"
-          >
-            Email Address
-          </label>
-          <input
-            id="register-email"
+        <div className="space-y-1.5">
+          <Label htmlFor="reg-email">Email</Label>
+          <Input
+            id="reg-email"
+            name="email"
             type="email"
             autoComplete="email"
-            placeholder="you@example.com"
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? "register-email-error" : undefined}
-            className={cn(
-              "w-full rounded-lg border px-3.5 py-2.5 text-sm text-brand-ink placeholder:text-slate-400 focus:outline-none focus:ring-2",
-              errors.email
-                ? "border-red-500 focus:ring-red-200"
-                : "border-slate-300 focus:border-brand-blue focus:ring-brand-blue/20"
-            )}
-            {...register("email")}
+            placeholder="name@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
           />
-          {errors.email && (
-            <p
-              id="register-email-error"
-              role="alert"
-              className="mt-1.5 text-xs font-medium text-red-600"
-            >
-              {errors.email.message}
-            </p>
-          )}
+          {fieldErrors.email?.[0] ? (
+            <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
+          ) : null}
         </div>
 
-        <div>
-          <label
-            htmlFor="register-phone"
-            className="mb-1.5 block text-sm font-semibold text-brand-ink"
-          >
-            Phone Number
-          </label>
-          <input
-            id="register-phone"
+        <div className="space-y-1.5">
+          <Label htmlFor="reg-phone">Phone (optional)</Label>
+          <Input
+            id="reg-phone"
+            name="phone"
             type="tel"
             autoComplete="tel"
-            placeholder="e.g. +1 555 234 5678"
-            aria-invalid={Boolean(errors.phone)}
-            aria-describedby={errors.phone ? "register-phone-error" : undefined}
-            className={cn(
-              "w-full rounded-lg border px-3.5 py-2.5 text-sm text-brand-ink placeholder:text-slate-400 focus:outline-none focus:ring-2",
-              errors.phone
-                ? "border-red-500 focus:ring-red-200"
-                : "border-slate-300 focus:border-brand-blue focus:ring-brand-blue/20"
-            )}
-            {...register("phone")}
+            placeholder="+91 98450 12345"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
           />
-          {errors.phone && (
-            <p
-              id="register-phone-error"
-              role="alert"
-              className="mt-1.5 text-xs font-medium text-red-600"
-            >
-              {errors.phone.message}
-            </p>
-          )}
+          {fieldErrors.phone?.[0] ? (
+            <p className="text-xs text-destructive">{fieldErrors.phone[0]}</p>
+          ) : null}
         </div>
 
-        <div>
-          <label
-            htmlFor="register-password"
-            className="mb-1.5 block text-sm font-semibold text-brand-ink"
-          >
-            Password
-          </label>
-          <div className="relative">
-            <input
-              id="register-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="At least 8 characters"
-              aria-invalid={Boolean(errors.password)}
-              aria-describedby={
-                errors.password ? "register-password-error" : undefined
-              }
-              className={cn(
-                "w-full rounded-lg border px-3.5 py-2.5 pr-10 text-sm text-brand-ink placeholder:text-slate-400 focus:outline-none focus:ring-2",
-                errors.password
-                  ? "border-red-500 focus:ring-red-200"
-                  : "border-slate-300 focus:border-brand-blue focus:ring-brand-blue/20"
-              )}
-              {...register("password")}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-brand-navy"
-            >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-          {errors.password && (
-            <p
-              id="register-password-error"
-              role="alert"
-              className="mt-1.5 text-xs font-medium text-red-600"
-            >
-              {errors.password.message}
-            </p>
-          )}
+        <div className="space-y-1.5">
+          <Label htmlFor="reg-password">Password</Label>
+          <Input
+            id="reg-password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          {fieldErrors.password?.[0] ? (
+            <p className="text-xs text-destructive">{fieldErrors.password[0]}</p>
+          ) : null}
         </div>
 
-        <div>
-          <label
-            htmlFor="register-confirm-password"
-            className="mb-1.5 block text-sm font-semibold text-brand-ink"
-          >
-            Confirm Password
-          </label>
-          <div className="relative">
-            <input
-              id="register-confirm-password"
-              type={showConfirmPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="Re-enter your password"
-              aria-invalid={Boolean(errors.confirmPassword)}
-              aria-describedby={
-                errors.confirmPassword
-                  ? "register-confirm-password-error"
-                  : undefined
-              }
-              className={cn(
-                "w-full rounded-lg border px-3.5 py-2.5 pr-10 text-sm text-brand-ink placeholder:text-slate-400 focus:outline-none focus:ring-2",
-                errors.confirmPassword
-                  ? "border-red-500 focus:ring-red-200"
-                  : "border-slate-300 focus:border-brand-blue focus:ring-brand-blue/20"
-              )}
-              {...register("confirmPassword")}
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword((prev) => !prev)}
-              aria-label={
-                showConfirmPassword
-                  ? "Hide confirm password"
-                  : "Show confirm password"
-              }
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-brand-navy"
-            >
-              {showConfirmPassword ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-          {errors.confirmPassword && (
-            <p
-              id="register-confirm-password-error"
-              role="alert"
-              className="mt-1.5 text-xs font-medium text-red-600"
-            >
-              {errors.confirmPassword.message}
+        <div className="space-y-1.5">
+          <Label htmlFor="reg-confirm">Confirm password</Label>
+          <Input
+            id="reg-confirm"
+            name="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+          />
+          {fieldErrors.confirmPassword?.[0] ? (
+            <p className="text-xs text-destructive">
+              {fieldErrors.confirmPassword[0]}
             </p>
-          )}
+          ) : null}
         </div>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-blue-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          {isSubmitting && (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          )}
-          {isSubmitting ? "Creating Account..." : "Create Account"}
-        </button>
+        <Button type="submit" className="w-full" disabled={pending}>
+          {pending ? "Creating account..." : "Create citizen account"}
+        </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-600">
-        Already have an account?{" "}
+      <div className="relative flex items-center py-1">
+        <div className="flex-grow border-t border-border" />
+        <span className="mx-3 text-xs text-muted-foreground">or</span>
+        <div className="flex-grow border-t border-border" />
+      </div>
+
+      <GoogleSignInButton nextPath="/citizen" />
+
+      <p className="text-center text-xs text-muted-foreground">
+        Already registered?{" "}
         <Link
           href="/login"
-          className="font-semibold text-brand-blue hover:text-brand-blue-dark hover:underline"
+          className="inline-flex min-h-[44px] items-center font-medium text-primary hover:underline"
         >
-          Login here
+          Sign in
         </Link>
       </p>
     </div>
