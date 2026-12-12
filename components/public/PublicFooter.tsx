@@ -38,7 +38,7 @@ export function PublicFooter() {
           <div className="space-y-1.5">
             <p className="font-semibold text-foreground">Contact</p>
             <ul className="space-y-1 text-muted-foreground">
-              <li>Operations desk: contact@infratrack.in</li>
+              <li>Operations desk: support@example.com</li>
               <li>Bengaluru Municipal Infrastructure Division</li>
             </ul>
           </div>

@@ -253,7 +253,7 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="manjunath@infratrack.in"
+                placeholder="worker@example.com"
                 required
               />
             </div>
@@ -263,7 +263,7 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
                 id="w-phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98450 11223"
+                placeholder="+91 00000 00000"
               />
             </div>
             <div className="space-y-1">

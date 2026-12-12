@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       const res = await fetch(searchUrl, {
         headers: {
           "User-Agent":
-            "InfraTrack-Bengaluru-CivicApp/1.0 (contact@infratrack.in)",
+            "InfraTrack-Bengaluru-CivicApp/1.0 (https://github.com/vishnud2006/InfraTrack)",
           Accept: "application/json",
         },
         signal: AbortSignal.timeout(8000),
@@ -144,7 +144,7 @@ export async function GET(request: NextRequest) {
 
     const res = await fetch(nominatimUrl, {
       headers: {
-        "User-Agent": "InfraTrack-Bengaluru-CivicApp/1.0 (contact@infratrack.in)",
+        "User-Agent": "InfraTrack-Bengaluru-CivicApp/1.0 (https://github.com/vishnud2006/InfraTrack)",
         Accept: "application/json",
       },
       signal: AbortSignal.timeout(8000),

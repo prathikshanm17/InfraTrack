@@ -57,8 +57,8 @@ describe("admin validation schemas", () => {
     expect(
       createWorkerSchema.safeParse({
         fullName: "Manjunath K",
-        email: "manjunath@infratrack.in",
-        phone: "+91 98450 22334",
+        email: "worker@example.com",
+        phone: "+91 00000 00000",
         assignedCategories: ["road", "streetlight"],
         assignedArea: "Indiranagar",
       }).success

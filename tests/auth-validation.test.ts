@@ -23,7 +23,7 @@ describe("auth validation & redirect guards", () => {
     const bad = registerSchema.safeParse({
       fullName: "Ananya Rao",
       email: "ananya@bengaluru.in",
-      phone: "+91 98450 12345",
+      phone: "+91 00000 00000",
       password: "Password123",
       confirmPassword: "DifferentPassword",
     });
@@ -32,7 +32,7 @@ describe("auth validation & redirect guards", () => {
     const good = registerSchema.safeParse({
       fullName: "Ananya Rao",
       email: "ananya@bengaluru.in",
-      phone: "+91 98450 12345",
+      phone: "+91 00000 00000",
       password: "Password123",
       confirmPassword: "Password123",
     });

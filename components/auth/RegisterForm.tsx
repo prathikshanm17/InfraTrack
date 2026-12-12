@@ -116,7 +116,7 @@ export function RegisterForm() {
             name="phone"
             type="tel"
             autoComplete="tel"
-            placeholder="+91 98450 12345"
+            placeholder="+91 00000 00000"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />

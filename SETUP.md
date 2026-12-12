@@ -43,20 +43,26 @@ In your Supabase Dashboard, click **SQL Editor → New query** and run each file
    - Creates the private `complaint-photos` bucket (5 MB limit, JPG/PNG/WebP/GIF only) and storage access policies.
    - Click **Run**.
 
-5. **`supabase/seed.sql`** *(Recommended for testing & demo)*
-   - Inserts 1 admin, 4 workers, 5 citizens, 20 Bengaluru assets, and 25 complaints across all statuses.
-   - Click **Run**.
+5. **`supabase/migrations/0005_location_trust.sql`** through **`0010_ratings_per_closure.sql`**
+   - Run each numbered migration file in order (`0005` -> `0006` -> `0007` -> `0008` -> `0009` -> `0010`).
+
+6. **`supabase/seed.sql`** *(Optional, development only)*
+   - Inserts 20 non-personal sample Bengaluru infrastructure assets. Not required in production.
 
 ---
 
-## Step 4: Demo Accounts (from `seed.sql`)
-All seeded accounts use the password: **`DemoPass123!`**
+## Step 4: Create Your First Admin Account
+New signups always default to `citizen`. To create your first `admin`:
 
-| Role | Email |
-| :--- | :--- |
-| **Admin** | `admin@infratrack.in` |
-| **Worker** | `manjunath.worker@infratrack.in` |
-| **Citizen** | `ananya.citizen@infratrack.in` |
+1. Register an account at `/register` (or create a confirmed user in **Supabase Dashboard → Authentication → Users**).
+2. Run this in **Supabase Dashboard → SQL Editor**:
+   ```sql
+   update public.profiles
+   set role = 'admin'
+   where id = (
+     select id from auth.users where email = 'your-admin@example.com'
+   );
+   ```
 
 ---
 

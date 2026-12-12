@@ -58,7 +58,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold">4. Contact</h2>
             <p className="text-muted-foreground">
               For data correction or removal inquiries, contact
-              contact@infratrack.in.
+              contact your municipal operations desk.
             </p>
           </section>
         </div>
