@@ -140,9 +140,11 @@ export async function loginAction(
     }
 
     const role: UserRole =
-      profile?.role === "admin" || profile?.role === "worker"
-        ? profile.role
-        : "citizen";
+      profile?.role === "super_admin"
+        ? "super_admin"
+        : profile?.role === "admin" || profile?.role === "worker"
+          ? profile.role
+          : "citizen";
 
     const roleHome = getRoleHomePath(role);
     const safeRedirect = getSafeRedirectPath(rawRedirect, roleHome);

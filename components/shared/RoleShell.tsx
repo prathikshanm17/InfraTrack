@@ -44,6 +44,19 @@ const NAV_BY_ROLE: Record<UserRole, SideNavItem[]> = {
     { label: "Notifications", href: "/admin/notifications", icon: Bell },
     { label: "Profile", href: "/admin/profile", icon: User },
   ],
+  super_admin: [
+    { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+    { label: "Complaints queue", href: "/admin/complaints", icon: ClipboardList },
+    { label: "Taluk admins", href: "/admin/taluk-admins", icon: ShieldAlert },
+    { label: "Assets", href: "/admin/assets", icon: Building2 },
+    { label: "Workers", href: "/admin/workers", icon: Wrench },
+    { label: "Maintenance", href: "/admin/maintenance", icon: History },
+    { label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
+    { label: "Audit log", href: "/admin/audit-log", icon: ShieldAlert },
+    { label: "Users", href: "/admin/users", icon: Users },
+    { label: "Notifications", href: "/admin/notifications", icon: Bell },
+    { label: "Profile", href: "/admin/profile", icon: User },
+  ],
   worker: [
     { label: "My tasks", href: "/worker", icon: MapPin },
     { label: "Completed work", href: "/worker/history", icon: FileClock },
@@ -71,12 +84,14 @@ const BOTTOM_NAV_BY_ROLE: Partial<Record<UserRole, SideNavItem[]>> = {
 const ROLE_LABEL: Record<UserRole, string> = {
   citizen: "Citizen",
   admin: "Admin",
+  super_admin: "Super Admin",
   worker: "Worker",
 };
 
 const NOTIFICATIONS_HREF: Record<UserRole, string> = {
   citizen: "/citizen/notifications",
   admin: "/admin/notifications",
+  super_admin: "/admin/notifications",
   worker: "/worker/notifications",
 };
 
@@ -84,12 +99,14 @@ export function RoleShell({
   role,
   userId,
   userName,
+  headerSubtitle,
   notifications = [],
   children,
 }: {
   role: UserRole;
   userId?: string;
   userName: string;
+  headerSubtitle?: string;
   notifications?: NotificationItem[];
   children: React.ReactNode;
 }) {
@@ -176,6 +193,7 @@ export function RoleShell({
       role={role}
       roleLabel={ROLE_LABEL[role]}
       userName={userName}
+      headerSubtitle={headerSubtitle}
       navItems={NAV_BY_ROLE[role]}
       bottomNavItems={BOTTOM_NAV_BY_ROLE[role]}
       notifications={items}

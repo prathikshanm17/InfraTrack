@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/select";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
-import type { ComplaintStatus, MapIssuePin } from "@/types/domain";
+import type { ComplaintStatus, MapIssuePin, TalukRecord } from "@/types/domain";
 
 const ALL_STATUSES: ComplaintStatus[] = [
   "pending",
@@ -27,7 +27,14 @@ const ALL_STATUSES: ComplaintStatus[] = [
   "rejected",
 ];
 
-export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
+export function IssueMapExplorer({
+  pins,
+  taluks = [],
+}: {
+  pins: MapIssuePin[];
+  taluks?: TalukRecord[];
+}) {
+  const [talukId, setTalukId] = React.useState<string>("all");
   const [category, setCategory] = React.useState<string>("all");
   const [status, setStatus] = React.useState<string>("all");
   const [query, setQuery] = React.useState("");
@@ -38,19 +45,21 @@ export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     return pins.filter((pin) => {
+      if (talukId !== "all" && pin.talukId !== talukId) return false;
       if (category !== "all" && pin.category !== category) return false;
       if (status !== "all" && pin.status !== status) return false;
       if (
         q &&
         !pin.code.toLowerCase().includes(q) &&
         !pin.title.toLowerCase().includes(q) &&
-        !pin.area.toLowerCase().includes(q)
+        !pin.area.toLowerCase().includes(q) &&
+        !(pin.talukName ?? "").toLowerCase().includes(q)
       ) {
         return false;
       }
       return true;
     });
-  }, [pins, category, status, query]);
+  }, [pins, talukId, category, status, query]);
 
   return (
     <div className="space-y-4">
@@ -62,6 +71,19 @@ export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
           aria-label="Search issues"
           className="sm:max-w-xs"
         />
+        <Select value={talukId} onValueChange={setTalukId}>
+          <SelectTrigger className="sm:w-44" aria-label="Filter by taluk">
+            <SelectValue placeholder="All taluks" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All taluks</SelectItem>
+            {taluks.map((t) => (
+              <SelectItem key={t.id} value={t.id}>
+                {t.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={category} onValueChange={setCategory}>
           <SelectTrigger className="sm:w-44" aria-label="Filter by category">
             <SelectValue placeholder="All categories" />

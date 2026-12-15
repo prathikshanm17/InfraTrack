@@ -2,6 +2,7 @@ import { ReportIssueForm } from "@/components/citizen/ReportIssueForm";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { listAssets } from "@/lib/data/assets";
 import { requirePageRole } from "@/lib/data/profiles";
+import { listActiveTaluks } from "@/lib/data/taluks";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
 import type { AssetCategory } from "@/types/domain";
 
@@ -11,7 +12,11 @@ export default async function CitizenReportPage({
   searchParams: Promise<{ assetId?: string; category?: string }>;
 }) {
   await requirePageRole(["citizen"], "/citizen/report");
-  const [assets, params] = await Promise.all([listAssets(), searchParams]);
+  const [assets, taluks, params] = await Promise.all([
+    listAssets(),
+    listActiveTaluks(),
+    searchParams,
+  ]);
 
   const initialCategory = ASSET_CATEGORIES.includes(
     params.category as AssetCategory
@@ -31,6 +36,7 @@ export default async function CitizenReportPage({
       />
       <ReportIssueForm
         assets={assets}
+        taluks={taluks}
         initialAssetId={params.assetId}
         initialCategory={initialCategory}
       />

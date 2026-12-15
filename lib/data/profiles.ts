@@ -10,12 +10,20 @@ export interface UserProfile {
   fullName: string;
   phone: string | null;
   role: UserRole;
+  talukId?: string | null;
+  adminTalukIds: string[];
+  adminTalukNames: string[];
   mustChangePassword?: boolean;
   isActive?: boolean;
 }
 
 function normalizeRole(raw: unknown): UserRole {
-  if (raw === "admin" || raw === "worker" || raw === "citizen") {
+  if (
+    raw === "admin" ||
+    raw === "super_admin" ||
+    raw === "worker" ||
+    raw === "citizen"
+  ) {
     return raw;
   }
   return "citizen";
@@ -32,9 +40,36 @@ export const getCurrentUserProfile = cache(
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, full_name, phone, role")
+      .select("id, full_name, phone, role, taluk_id")
       .eq("id", user.id)
       .single();
+
+    const role = normalizeRole(profile?.role);
+    let adminTalukIds: string[] = [];
+    let adminTalukNames: string[] = [];
+
+    if (role === "admin") {
+      const { data: talukRows } = await supabase
+        .from("admin_taluks")
+        .select("taluk_id, taluks ( name )")
+        .eq("user_id", user.id);
+
+      for (const row of talukRows ?? []) {
+        if (typeof row.taluk_id === "string") {
+          adminTalukIds.push(row.taluk_id);
+          const t = row.taluks as { name?: string } | null;
+          if (t?.name) adminTalukNames.push(t.name);
+        }
+      }
+    } else if (role === "super_admin") {
+      const { data: allTaluks } = await supabase
+        .from("taluks")
+        .select("id, name")
+        .eq("active", true)
+        .order("name", { ascending: true });
+      adminTalukIds = (allTaluks ?? []).map((t) => String(t.id));
+      adminTalukNames = (allTaluks ?? []).map((t) => String(t.name));
+    }
 
     return {
       id: user.id,
@@ -45,7 +80,11 @@ export const getCurrentUserProfile = cache(
           ? user.user_metadata.full_name
           : "InfraTrack User"),
       phone: profile?.phone ?? null,
-      role: normalizeRole(profile?.role),
+      role,
+      talukId:
+        typeof profile?.taluk_id === "string" ? profile.taluk_id : null,
+      adminTalukIds,
+      adminTalukNames,
       mustChangePassword: Boolean(user.user_metadata?.must_change_password),
       isActive: user.user_metadata?.is_active !== false,
     };

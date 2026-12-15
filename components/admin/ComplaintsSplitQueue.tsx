@@ -6,10 +6,12 @@ import { ArrowLeft, ClipboardList } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminCloseComplaintAction,
+  assignComplaintTalukAction,
   assignWorkerAction,
   rejectComplaintAction,
   requestNewPhotoAction,
   sendBackToWorkerAction,
+  transferComplaintTalukAction,
   updateInternalNoteAction,
 } from "@/app/admin/actions";
 import {
@@ -47,6 +49,7 @@ import type {
   ComplaintDetail,
   ComplaintPriority,
   ComplaintStatus,
+  TalukRecord,
   WorkerOption,
 } from "@/types/domain";
 
@@ -70,9 +73,13 @@ function defaultSlaDate(): string {
 export function ComplaintsSplitQueue({
   complaints,
   workers,
+  taluks = [],
+  isSuperAdmin = false,
 }: {
   complaints: ComplaintDetail[];
   workers: WorkerOption[];
+  taluks?: TalukRecord[];
+  isSuperAdmin?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
@@ -95,6 +102,7 @@ export function ComplaintsSplitQueue({
       rejected: complaints.filter((c) => c.status === "rejected").length,
       low_ratings: complaints.filter((c) => c.rating && c.rating.score <= 2)
         .length,
+      taluk_unset: complaints.filter((c) => !c.talukId).length,
     }),
     [complaints]
   );
@@ -115,6 +123,7 @@ export function ComplaintsSplitQueue({
         return false;
       if (statusFilter === "closed" && c.status !== "closed") return false;
       if (statusFilter === "rejected" && c.status !== "rejected") return false;
+      if (statusFilter === "taluk_unset" && Boolean(c.talukId)) return false;
       if (
         statusFilter === "low_ratings" &&
         (!c.rating || c.rating.score > 2)
@@ -130,6 +139,7 @@ export function ComplaintsSplitQueue({
           "closed",
           "rejected",
           "low_ratings",
+          "taluk_unset",
         ].includes(statusFilter) &&
         c.status !== statusFilter
       ) {
@@ -160,7 +170,18 @@ export function ComplaintsSplitQueue({
   const [rejectOpen, setRejectOpen] = React.useState(false);
   const [sendBackReason, setSendBackReason] = React.useState("");
   const [sendBackOpen, setSendBackOpen] = React.useState(false);
+  const [transferOpen, setTransferOpen] = React.useState(false);
+  const [transferTalukId, setTransferTalukId] = React.useState("");
+  const [transferReason, setTransferReason] = React.useState("");
+  const [unsetTalukId, setUnsetTalukId] = React.useState("");
   const [pending, setPending] = React.useState(false);
+
+  const eligibleWorkers = React.useMemo(() => {
+    if (!selected?.talukId) return [];
+    return workers.filter(
+      (w) => w.isActive !== false && w.talukId === selected.talukId
+    );
+  }, [workers, selected?.talukId]);
 
   React.useEffect(() => {
     if (!selected) return;
@@ -170,9 +191,15 @@ export function ComplaintsSplitQueue({
         ? new Date(selected.slaDueAt).toISOString().slice(0, 16)
         : defaultSlaDate()
     );
-    setWorkerId(selected.assignedWorkerId ?? workers[0]?.id ?? "");
+    const sameTalukWorkers = workers.filter(
+      (w) => w.isActive !== false && w.talukId === selected.talukId
+    );
+    setWorkerId(selected.assignedWorkerId ?? sameTalukWorkers[0]?.id ?? "");
     setInternalNote(selected.internalNote ?? "");
     setRejectReason("");
+    setTransferTalukId("");
+    setTransferReason("");
+    setUnsetTalukId("");
   }, [selected, workers]);
 
   if (complaints.length === 0) {
@@ -280,6 +307,42 @@ export function ComplaintsSplitQueue({
     router.refresh();
   }
 
+  async function handleTransferTaluk() {
+    if (!selected) return;
+    setPending(true);
+    const res = await transferComplaintTalukAction({
+      complaintId: selected.id,
+      talukId: transferTalukId,
+      reason: transferReason,
+    });
+    setPending(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    setTransferOpen(false);
+    setTransferReason("");
+    setTransferTalukId("");
+    toast.success(res.data.message);
+    router.refresh();
+  }
+
+  async function handleAssignUnsetTaluk() {
+    if (!selected || !unsetTalukId) return;
+    setPending(true);
+    const res = await assignComplaintTalukAction({
+      complaintId: selected.id,
+      talukId: unsetTalukId,
+    });
+    setPending(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(res.data.message);
+    router.refresh();
+  }
+
   async function handleRequestPhoto() {
     if (!selected) return;
     setPending(true);
@@ -306,6 +369,9 @@ export function ComplaintsSplitQueue({
             { key: "closed", label: "Closed" },
             { key: "rejected", label: "Rejected" },
             { key: "low_ratings", label: "Low ratings" },
+            ...(isSuperAdmin
+              ? [{ key: "taluk_unset" as const, label: "Taluk not set" }]
+              : []),
             { key: "all", label: "All" },
           ] as const
         ).map((tab) => {
@@ -400,7 +466,8 @@ export function ComplaintsSplitQueue({
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>
-                    {CATEGORY_LABELS[item.category]}: {item.area}
+                    {CATEGORY_LABELS[item.category]}: {item.area} (
+                    {item.talukName ?? "Taluk not set"})
                   </span>
                   <div className="flex items-center gap-2">
                     <Badge variant={LOCATION_CONFIDENCE_LABEL[item.locationStatus].variant}>
@@ -551,19 +618,59 @@ export function ComplaintsSplitQueue({
 
                 {canAssign ? (
                   <div className="space-y-1.5">
-                    <Label htmlFor="triage-worker">Assign Field Worker</Label>
+                    <Label htmlFor="triage-worker">
+                      Assign Field Worker ({selected.talukName ?? "No taluk"})
+                    </Label>
                     <Select value={workerId} onValueChange={setWorkerId}>
                       <SelectTrigger id="triage-worker">
-                        <SelectValue placeholder="Select worker" />
+                        <SelectValue
+                          placeholder={
+                            eligibleWorkers.length > 0
+                              ? "Select worker"
+                              : "No active workers in this taluk"
+                          }
+                        />
                       </SelectTrigger>
                       <SelectContent>
-                        {workers.map((w) => (
+                        {eligibleWorkers.map((w) => (
                           <SelectItem key={w.id} value={w.id}>
-                            {w.fullName} ({w.activeTasks} active)
+                            {w.fullName} ({w.activeTasks} open)
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                ) : null}
+
+                {isSuperAdmin && !selected.talukId && taluks.length > 0 ? (
+                  <div className="space-y-1.5 rounded-[4px] border border-border bg-secondary/40 p-3">
+                    <Label htmlFor="set-taluk-select">
+                      Assign Taluk (Super Admin)
+                    </Label>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Select
+                        value={unsetTalukId}
+                        onValueChange={setUnsetTalukId}
+                      >
+                        <SelectTrigger id="set-taluk-select" className="flex-1">
+                          <SelectValue placeholder="Choose taluk" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {taluks.map((t) => (
+                            <SelectItem key={t.id} value={t.id}>
+                              {t.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        onClick={() => void handleAssignUnsetTaluk()}
+                        disabled={pending || !unsetTalukId}
+                      >
+                        Set taluk
+                      </Button>
+                    </div>
                   </div>
                 ) : null}
 
@@ -620,6 +727,17 @@ export function ComplaintsSplitQueue({
                       className="w-full sm:w-auto"
                     >
                       Reject issue
+                    </Button>
+                  ) : null}
+                  {selected.status === "pending" && !selected.assignedWorkerId && taluks.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setTransferOpen(true)}
+                      disabled={pending}
+                      className="w-full sm:w-auto"
+                    >
+                      Transfer to another taluk
                     </Button>
                   ) : null}
                   <Button
@@ -794,6 +912,71 @@ export function ComplaintsSplitQueue({
               disabled={pending}
             >
               {pending ? "Sending back..." : "Send back to worker"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Transfer {selected?.code ?? "report"} to another taluk
+            </DialogTitle>
+            <DialogDescription>
+              Moves this pending report to another taluk and notifies the
+              citizen and receiving taluk admins.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="transfer-taluk-select">Destination Taluk</Label>
+              <Select
+                value={transferTalukId}
+                onValueChange={setTransferTalukId}
+              >
+                <SelectTrigger id="transfer-taluk-select">
+                  <SelectValue placeholder="Select taluk" />
+                </SelectTrigger>
+                <SelectContent>
+                  {taluks
+                    .filter((t) => t.id !== selected?.talukId)
+                    .map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="transfer-reason-box">
+                Reason (required, min 8 characters)
+              </Label>
+              <Textarea
+                id="transfer-reason-box"
+                value={transferReason}
+                onChange={(e) => setTransferReason(e.target.value)}
+                rows={3}
+                placeholder="Site falls under neighboring taluk jurisdiction..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setTransferOpen(false)}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleTransferTaluk()}
+              disabled={pending || !transferTalukId}
+            >
+              {pending ? "Transferring..." : "Transfer report"}
             </Button>
           </DialogFooter>
         </DialogContent>

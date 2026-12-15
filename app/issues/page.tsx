@@ -7,6 +7,7 @@ import { PublicHeader } from "@/components/public/PublicHeader";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { listPublicMapPins } from "@/lib/data/complaints";
+import { listActiveTaluks } from "@/lib/data/taluks";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,10 @@ export const metadata: Metadata = {
 };
 
 export default async function PublicIssuesMapPage() {
-  const pins = await listPublicMapPins();
+  const [pins, taluks] = await Promise.all([
+    listPublicMapPins(),
+    listActiveTaluks(),
+  ]);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -35,7 +39,7 @@ export default async function PublicIssuesMapPage() {
             </Button>
           }
         />
-        <IssueMapExplorer pins={pins} />
+        <IssueMapExplorer pins={pins} taluks={taluks} />
       </main>
       <PublicFooter />
     </div>

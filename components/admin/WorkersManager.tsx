@@ -22,16 +22,30 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
-import type { AssetCategory, WorkerOption } from "@/types/domain";
+import type { AssetCategory, TalukRecord, WorkerOption } from "@/types/domain";
 
-export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
+export function WorkersManager({
+  workers,
+  taluks = [],
+}: {
+  workers: WorkerOption[];
+  taluks?: TalukRecord[];
+}) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
+  const [talukId, setTalukId] = React.useState<string>(taluks[0]?.id ?? "");
   const [assignedArea, setAssignedArea] = React.useState("");
   const [assignedCategories, setAssignedCategories] = React.useState<
     AssetCategory[]
@@ -58,6 +72,7 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
       fullName,
       email,
       phone,
+      talukId: talukId || undefined,
       assignedCategories,
       assignedArea,
     });
@@ -133,9 +148,10 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
       render: (w) => (
         <div className="space-y-0.5">
           <span className="font-medium text-foreground">{w.fullName}</span>
-          {w.assignedArea ? (
-            <p className="text-xs text-muted-foreground">{w.assignedArea}</p>
-          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {w.talukName ?? "No taluk"}
+            {w.assignedArea ? ` (${w.assignedArea})` : ""}
+          </p>
         </div>
       ),
     },
@@ -275,6 +291,23 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
                 placeholder="Indiranagar, East Zone"
               />
             </div>
+            {taluks.length > 0 ? (
+              <div className="space-y-1">
+                <Label htmlFor="w-taluk">Taluk</Label>
+                <Select value={talukId} onValueChange={setTalukId}>
+                  <SelectTrigger id="w-taluk">
+                    <SelectValue placeholder="Select taluk" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {taluks.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <div className="space-y-1.5">
               <Label>Assigned Categories (optional)</Label>
               <div className="grid grid-cols-2 gap-1.5">

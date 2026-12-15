@@ -1,14 +1,37 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CATEGORY_LABELS } from "@/lib/status";
-import type { AssetRecord } from "@/types/domain";
+import type { AssetRecord, TalukRecord } from "@/types/domain";
 
-export function CitizenAssetsTable({ assets }: { assets: AssetRecord[] }) {
+export function CitizenAssetsTable({
+  assets,
+  taluks = [],
+}: {
+  assets: AssetRecord[];
+  taluks?: TalukRecord[];
+}) {
+  const [talukId, setTalukId] = React.useState("all");
+  const filteredAssets = React.useMemo(
+    () =>
+      talukId === "all"
+        ? assets
+        : assets.filter((a) => a.talukId === talukId),
+    [assets, talukId]
+  );
+
   const columns: DataTableColumn<AssetRecord>[] = [
     {
       key: "code",
@@ -23,7 +46,10 @@ export function CitizenAssetsTable({ assets }: { assets: AssetRecord[] }) {
       render: (a) => (
         <div>
           <p className="font-medium text-foreground">{a.name}</p>
-          <p className="text-xs text-muted-foreground">{a.ward}</p>
+          <p className="text-xs text-muted-foreground">
+            {a.ward}
+            {a.talukName ? ` (${a.talukName})` : ""}
+          </p>
         </div>
       ),
     },
@@ -57,8 +83,26 @@ export function CitizenAssetsTable({ assets }: { assets: AssetRecord[] }) {
   ];
 
   return (
+    <div className="space-y-3">
+      {taluks.length > 0 ? (
+        <div className="flex items-center gap-2">
+          <Select value={talukId} onValueChange={setTalukId}>
+            <SelectTrigger className="sm:w-52" aria-label="Filter assets by taluk">
+              <SelectValue placeholder="All taluks" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All taluks</SelectItem>
+              {taluks.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
     <DataTable
-      data={assets}
+      data={filteredAssets}
       columns={columns}
       getRowId={(a) => a.id}
       searchPlaceholder="Search by code, asset name, or Bengaluru ward..."
@@ -89,5 +133,6 @@ export function CitizenAssetsTable({ assets }: { assets: AssetRecord[] }) {
         />
       }
     />
+    </div>
   );
 }

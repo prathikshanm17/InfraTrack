@@ -15,6 +15,7 @@ describe("complaint validation & geospatial helpers", () => {
       description:
         "Large water-filled pothole blocking the left lane near CMH Road junction.",
       area: "Indiranagar, Ward 80",
+      talukId: "11111111-1111-4111-8111-111111111111",
       lat: 12.9784,
       lng: 77.6408,
     });

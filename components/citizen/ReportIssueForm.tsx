@@ -36,12 +36,16 @@ import {
   MAX_GPS_ACCURACY_METERS,
   MAX_PIN_ADJUST_METERS,
   clampPinToRadius,
-  isWithinServiceArea,
 } from "@/lib/constants/geo";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { generateUuid } from "@/lib/utils";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
-import type { AssetCategory, AssetRecord, LocationSource } from "@/types/domain";
+import type {
+  AssetCategory,
+  AssetRecord,
+  LocationSource,
+  TalukRecord,
+} from "@/types/domain";
 
 const STEPS = [
   "Category",
@@ -71,10 +75,12 @@ function readCurrentGpsPosition(): Promise<GeolocationPosition> {
 
 export function ReportIssueForm({
   assets,
+  taluks = [],
   initialAssetId,
   initialCategory,
 }: {
   assets: AssetRecord[];
+  taluks?: TalukRecord[];
   initialAssetId?: string;
   initialCategory?: AssetCategory;
 }) {
@@ -124,6 +130,7 @@ export function ReportIssueForm({
     lng: number;
   } | null>(null);
   const [area, setArea] = React.useState("");
+  const [talukId, setTalukId] = React.useState("");
   const [nearbyMatches, setNearbyMatches] = React.useState<NearbyMatch[]>([]);
 
   // Step 4: Details
@@ -344,11 +351,6 @@ export function ReportIssueForm({
       return;
     }
 
-    if (!isWithinServiceArea(coords.lat, coords.lng)) {
-      setError("Place the pin inside the Bengaluru service area.");
-      return;
-    }
-
     setLat(coords.lat);
     setLng(coords.lng);
     setPinDistanceMeters(null);
@@ -424,6 +426,10 @@ export function ReportIssueForm({
         setError(
           `You already have an open report (${ownDup50m.code}) in this category within 50 m.`
         );
+        return false;
+      }
+      if (!talukId) {
+        setError("Choose the taluk where the issue is located.");
         return false;
       }
       if (area.trim().length < 2) {
@@ -504,6 +510,7 @@ export function ReportIssueForm({
         title: title.trim(),
         description: description.trim(),
         area: area.trim(),
+        talukId,
         landmark: landmark.trim() || undefined,
         locationSource: submitSource,
         lat: submitSource === "manual" ? null : submitLat,
@@ -533,6 +540,7 @@ export function ReportIssueForm({
   }
 
   const chosenAsset = assets.find((a) => a.id === assetId);
+  const chosenTaluk = taluks.find((t) => t.id === talukId);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 pb-24 sm:pb-6">
@@ -829,6 +837,25 @@ export function ReportIssueForm({
             )}
 
             <div className="space-y-1.5">
+              <Label htmlFor="issue-taluk">Taluk (required)</Label>
+              <Select value={talukId} onValueChange={setTalukId}>
+                <SelectTrigger id="issue-taluk" className="min-h-[44px]">
+                  <SelectValue placeholder="Select a taluk" />
+                </SelectTrigger>
+                <SelectContent>
+                  {taluks.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-[var(--muted-text)]">
+                Choose the taluk where the issue is located.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="issue-area">
                 {locationSource === "manual"
                   ? "Street Address / Ward (Manual Fallback)"
@@ -918,6 +945,12 @@ export function ReportIssueForm({
                 <dd className="col-span-2 font-medium text-[var(--ink)]">
                   {CATEGORY_LABELS[category]}
                   {chosenAsset ? ` (${chosenAsset.code})` : ""}
+                </dd>
+              </div>
+              <div className="grid grid-cols-3 gap-2 px-3 py-2.5">
+                <dt className="text-[var(--muted-text)]">Taluk</dt>
+                <dd className="col-span-2 font-medium text-[var(--ink)]">
+                  {chosenTaluk?.name ?? "Not selected"}
                 </dd>
               </div>
               <div className="grid grid-cols-3 gap-2 px-3 py-2.5">
