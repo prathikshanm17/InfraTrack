@@ -208,7 +208,7 @@ export async function cleanupOrphanedDraftsAction(): Promise<
 
 export async function submitComplaintAction(
   formData: FormData
-): Promise<ActionResult<{ id: string; code: string }>> {
+): Promise<ActionResult<{ id: string; code: string; talukName: string }>> {
   const auth = await verifyActionRole(["citizen"]);
   if (!auth.ok) return { ok: false, error: auth.error };
 
@@ -405,6 +405,27 @@ export async function submitComplaintAction(
   }
 
   const supabase = await createClient();
+
+  // Idempotency check: prevent double-submit from creating duplicate complaints
+  if (draftId) {
+    const { data: existingDraft } = await supabase
+      .from("complaints")
+      .select("id, code")
+      .eq("citizen_id", auth.profile.id)
+      .eq("draft_id", draftId)
+      .maybeSingle();
+
+    if (existingDraft) {
+      return {
+        ok: true,
+        data: {
+          id: String(existingDraft.id),
+          code: String(existingDraft.code),
+          talukName: activeTaluk.name,
+        },
+      };
+    }
+  }
 
   // Server-side rate limit: max 5 reports per user per 24 hours
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -656,11 +677,17 @@ export async function submitComplaintAction(
 
     revalidatePath("/citizen");
     revalidatePath("/citizen/complaints");
+    revalidatePath("/admin");
+    revalidatePath("/admin/complaints");
     revalidatePath("/issues");
 
     return {
       ok: true,
-      data: { id: String(inserted.id), code: String(inserted.code) },
+      data: {
+        id: String(inserted.id),
+        code: String(inserted.code),
+        talukName: activeTaluk.name,
+      },
     };
   } catch (err) {
     console.error("[Citizen:submitComplaint:exception]", err);

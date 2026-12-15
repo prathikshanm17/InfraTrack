@@ -75,15 +75,17 @@ export function ComplaintsSplitQueue({
   workers,
   taluks = [],
   isSuperAdmin = false,
+  hasAssignedTaluks = true,
 }: {
   complaints: ComplaintDetail[];
   workers: WorkerOption[];
   taluks?: TalukRecord[];
   isSuperAdmin?: boolean;
+  hasAssignedTaluks?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState<string>("all");
+  const [statusFilter, setStatusFilter] = React.useState<string>("new_reports");
   const [selectedId, setSelectedId] = React.useState<string | null>(
     complaints[0]?.id ?? null
   );
@@ -201,6 +203,16 @@ export function ComplaintsSplitQueue({
     setTransferReason("");
     setUnsetTalukId("");
   }, [selected, workers]);
+
+  if (!hasAssignedTaluks) {
+    return (
+      <EmptyState
+        icon={ClipboardList}
+        title="No taluk is assigned to your account. Ask the super admin."
+        description="Your account is not linked to any taluk in admin_taluks yet."
+      />
+    );
+  }
 
   if (complaints.length === 0) {
     return (

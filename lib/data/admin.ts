@@ -63,7 +63,11 @@ export async function listAdminComplaints(
 
   const { data: rows, error } = await query;
 
-  if (error || !rows) return [];
+  if (error) {
+    console.error("[Admin:listComplaints]", error.message);
+    return [];
+  }
+  if (!rows) return [];
 
   // Collect all storage paths to batch-sign in one call
   const allPaths: string[] = [];

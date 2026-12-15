@@ -49,6 +49,9 @@ export default async function AdminComplaintsPage({
         workers={workers}
         taluks={taluks}
         isSuperAdmin={profile.role === "super_admin"}
+        hasAssignedTaluks={
+          profile.role === "super_admin" || profile.adminTalukIds.length > 0
+        }
       />
     </div>
   );

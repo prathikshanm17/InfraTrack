@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   LocateFixed,
   RefreshCw,
 } from "lucide-react";
@@ -21,6 +22,8 @@ import {
   type DraftPhotoItem,
 } from "@/components/citizen/DraftPhotoUploader";
 import { MapPicker } from "@/components/shared/MapPicker";
+import { StatusStepper } from "@/components/shared/StatusStepper";
+import { WhoHasIt } from "@/components/shared/WhoHasIt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +40,12 @@ import {
   MAX_PIN_ADJUST_METERS,
   clampPinToRadius,
 } from "@/lib/constants/geo";
+import {
+  REPORT_STEPS as STEPS,
+  isReviewStep,
+  nextReportStep,
+  prevReportStep,
+} from "@/lib/report-steps";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { generateUuid } from "@/lib/utils";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
@@ -46,14 +55,6 @@ import type {
   LocationSource,
   TalukRecord,
 } from "@/types/domain";
-
-const STEPS = [
-  "Category",
-  "Photos",
-  "Location",
-  "Details",
-  "Review",
-] as const;
 
 interface NearbyMatch {
   id: string;
@@ -141,6 +142,11 @@ export function ReportIssueForm({
   // Form state
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [submittedReport, setSubmittedReport] = React.useState<{
+    id: string;
+    code: string;
+    talukName: string;
+  } | null>(null);
 
   const filteredAssets = React.useMemo(
     () => assets.filter((a) => a.category === category),
@@ -452,12 +458,34 @@ export function ReportIssueForm({
 
   function handleNext() {
     if (validateStep(step)) {
-      setStep((s) => Math.min(STEPS.length - 1, s + 1));
+      setStep((s) => nextReportStep(s, true));
     }
+  }
+
+  function handleFormKeyDown(e: React.KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== "Enter") return;
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName;
+    if (tag === "TEXTAREA" || tag === "BUTTON") return;
+    if (!isReviewStep(step)) {
+      e.preventDefault();
+    }
+  }
+
+  function handleResetForNewReport() {
+    setSubmittedReport(null);
+    setDraftId(generateUuid());
+    setStep(0);
+    setPhotoItems([]);
+    setTitle("");
+    setDescription("");
+    setLandmark("");
+    setError(null);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!isReviewStep(step) || submitting) return;
     if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
 
     setSubmitting(true);
@@ -535,15 +563,66 @@ export function ReportIssueForm({
     }
 
     toast.success(`Complaint ${result.data.code} submitted`);
-    router.push(`/citizen/complaints/${result.data.id}`);
+    setSubmittedReport(result.data);
     router.refresh();
   }
 
   const chosenAsset = assets.find((a) => a.id === assetId);
   const chosenTaluk = taluks.find((t) => t.id === talukId);
 
+  if (submittedReport) {
+    return (
+      <div className="space-y-4 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-5">
+        <div className="flex items-start gap-3">
+          <CheckCircle2
+            className="mt-0.5 h-5 w-5 shrink-0 text-[var(--primary)]"
+            strokeWidth={1.75}
+          />
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-[var(--ink)]">
+              Report submitted
+            </h2>
+            <p className="text-sm text-[var(--muted-text)]">
+              Reference ID:{" "}
+              <span className="font-mono font-semibold text-[var(--ink)]">
+                {submittedReport.code}
+              </span>{" "}
+              | Taluk:{" "}
+              <span className="font-medium text-[var(--ink)]">
+                {submittedReport.talukName}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <StatusStepper status="pending" />
+        <WhoHasIt status="pending" viewerRole="citizen" />
+
+        <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+          <Button asChild className="min-h-[44px]">
+            <Link href={`/citizen/complaints/${submittedReport.id}`}>
+              View my complaint
+            </Link>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleResetForNewReport}
+            className="min-h-[44px]"
+          >
+            Report another issue
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 pb-24 sm:pb-6">
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={handleFormKeyDown}
+      className="space-y-4 pb-24 sm:pb-6"
+    >
       {/* Progress indicator */}
       <div className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="flex items-center justify-between text-xs">
@@ -1029,11 +1108,12 @@ export function ReportIssueForm({
       <div className="fixed inset-x-0 bottom-14 z-30 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:static sm:rounded-[4px] sm:border sm:p-4">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
           <Button
+            key="btn-back"
             type="button"
             variant="outline"
             onClick={() => {
               setError(null);
-              setStep((s) => Math.max(0, s - 1));
+              setStep((s) => prevReportStep(s));
             }}
             disabled={step === 0 || submitting}
             className="min-h-[44px] flex-1 sm:flex-initial"
@@ -1042,8 +1122,9 @@ export function ReportIssueForm({
             Back
           </Button>
 
-          {step < STEPS.length - 1 ? (
+          {!isReviewStep(step) ? (
             <Button
+              key="btn-next"
               type="button"
               onClick={handleNext}
               className="min-h-[44px] flex-1 sm:flex-initial"
@@ -1053,11 +1134,12 @@ export function ReportIssueForm({
             </Button>
           ) : (
             <Button
+              key="btn-submit-report"
               type="submit"
               disabled={submitting}
               className="min-h-[44px] flex-1 sm:flex-initial"
             >
-              {submitting ? "Submitting..." : "Submit Report"}
+              {submitting ? "Submitting..." : "Submit report"}
             </Button>
           )}
         </div>

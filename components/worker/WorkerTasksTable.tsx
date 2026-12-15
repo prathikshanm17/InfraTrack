@@ -16,8 +16,8 @@ import type { ComplaintSummary } from "@/types/domain";
 export function WorkerTasksTable({
   tasks,
   showTabs = false,
-  emptyTitle = "No active tasks assigned",
-  emptyDescription = "New assignments from municipal administrators will appear here.",
+  emptyTitle = "No tasks assigned yet.",
+  emptyDescription = "New work appears here when an admin assigns it to you.",
 }: {
   tasks: ComplaintSummary[];
   showTabs?: boolean;
