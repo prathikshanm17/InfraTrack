@@ -18,7 +18,6 @@ export function AppShell({
   roleLabel,
   userName,
   role,
-  headerSubtitle,
   navItems,
   bottomNavItems,
   notifications = [],
@@ -31,7 +30,6 @@ export function AppShell({
   roleLabel: string;
   userName: string;
   role?: UserRole;
-  headerSubtitle?: string;
   navItems: SideNavItem[];
   bottomNavItems?: SideNavItem[];
   notifications?: NotificationItem[];
@@ -123,11 +121,6 @@ export function AppShell({
             <div className="lg:hidden">
               <BrandLogo href={role ? getRoleHomePath(role) : "/"} />
             </div>
-            {headerSubtitle ? (
-              <span className="hidden rounded-[4px] border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-foreground sm:inline-block">
-                {headerSubtitle}
-              </span>
-            ) : null}
           </div>
 
           <div className="flex items-center gap-1.5">

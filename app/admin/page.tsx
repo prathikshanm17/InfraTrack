@@ -1,31 +1,15 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { SuperAdminTalukFilter } from "@/components/admin/SuperAdminTalukFilter";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { listAdminComplaints } from "@/lib/data/admin";
 import { requirePageRole } from "@/lib/data/profiles";
-import { listActiveTaluks } from "@/lib/data/taluks";
 
-export default async function AdminDashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ talukId?: string }>;
-}) {
-  const [profile, taluks, params] = await Promise.all([
-    requirePageRole(["admin", "super_admin"], "/admin"),
-    listActiveTaluks(),
-    searchParams,
-  ]);
-  const filterTalukId = params.talukId ?? "all";
-  const complaints = await listAdminComplaints({
-    role: profile.role === "super_admin" ? "super_admin" : "admin",
-    userId: profile.id,
-    talukIds: profile.adminTalukIds,
-    filterTalukId,
-  });
+export default async function AdminDashboardPage() {
+  const profile = await requirePageRole(["admin"], "/admin");
+  const complaints = await listAdminComplaints();
 
   const pendingCount = complaints.filter((c) => c.status === "pending").length;
   const activeCount = complaints.filter(
@@ -58,10 +42,6 @@ export default async function AdminDashboardPage({
           </Button>
         }
       />
-
-      {profile.role === "super_admin" ? (
-        <SuperAdminTalukFilter taluks={taluks} value={filterTalukId} />
-      ) : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Pending Verification" value={pendingCount} />

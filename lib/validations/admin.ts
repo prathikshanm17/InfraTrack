@@ -85,7 +85,6 @@ export const assetUpsertSchema = z.object({
     .trim()
     .min(2, "Enter a Bengaluru ward or locality.")
     .max(100),
-  talukId: z.string().uuid("Select a taluk.").optional().nullable(),
   conditionScore: z.coerce.number().int().min(0).max(100),
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
@@ -107,7 +106,6 @@ export const createWorkerSchema = z.object({
       (v) => v === null || /^[0-9+\-\s]{7,15}$/.test(v),
       "Enter a valid phone number."
     ),
-  talukId: z.string().uuid("Select a taluk.").optional().nullable(),
   assignedCategories: z.array(z.enum(ASSET_CATEGORIES)).default([]),
   assignedArea: z
     .string()
@@ -117,56 +115,9 @@ export const createWorkerSchema = z.object({
     .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
-export const transferTalukSchema = z.object({
-  complaintId: z.string().uuid("Invalid complaint ID."),
-  talukId: z.string().uuid("Select the destination taluk."),
-  reason: z
-    .string()
-    .trim()
-    .min(8, "Provide a reason for transferring this report (min 8 characters).")
-    .max(400, "Reason must be 400 characters or fewer."),
-});
-
-export const assignComplaintTalukSchema = z.object({
-  complaintId: z.string().uuid("Invalid complaint ID."),
-  talukId: z.string().uuid("Select a taluk."),
-});
-
-export const createTalukAdminSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(2, "Full name must be at least 2 characters.")
-    .max(80),
-  email: z.string().trim().email("Enter a valid email address."),
-  phone: z
-    .string()
-    .trim()
-    .optional()
-    .transform((v) => (v && v.length > 0 ? v : null))
-    .refine(
-      (v) => v === null || /^[0-9+\-\s]{7,15}$/.test(v),
-      "Enter a valid phone number."
-    ),
-  talukIds: z
-    .array(z.string().uuid("Invalid taluk ID."))
-    .min(1, "Select at least one taluk."),
-});
-
-export const updateAdminTaluksSchema = z.object({
-  adminId: z.string().uuid("Invalid admin ID."),
-  talukIds: z
-    .array(z.string().uuid("Invalid taluk ID."))
-    .min(1, "Select at least one taluk."),
-});
-
 export type VerifyComplaintInput = z.infer<typeof verifyComplaintSchema>;
 export type RejectComplaintInput = z.infer<typeof rejectComplaintSchema>;
 export type AssignWorkerInput = z.infer<typeof assignWorkerSchema>;
 export type SendBackComplaintInput = z.infer<typeof sendBackComplaintSchema>;
-export type TransferTalukInput = z.infer<typeof transferTalukSchema>;
-export type AssignComplaintTalukInput = z.infer<typeof assignComplaintTalukSchema>;
-export type CreateTalukAdminInput = z.infer<typeof createTalukAdminSchema>;
-export type UpdateAdminTaluksInput = z.infer<typeof updateAdminTaluksSchema>;
 export type AssetUpsertInput = z.infer<typeof assetUpsertSchema>;
 export type CreateWorkerInput = z.infer<typeof createWorkerSchema>;

@@ -23,12 +23,7 @@ function matchesPrefix(pathname: string, prefix: string): boolean {
 }
 
 function normalizeRole(raw: unknown): UserRole {
-  if (
-    raw === "admin" ||
-    raw === "super_admin" ||
-    raw === "worker" ||
-    raw === "citizen"
-  ) {
+  if (raw === "admin" || raw === "worker" || raw === "citizen") {
     return raw;
   }
   return "citizen";
@@ -112,12 +107,7 @@ export async function updateSession(request: NextRequest) {
     const userRole = normalizeRole(profile?.role);
     const homePath = getRoleHomePath(userRole);
 
-    const isAllowedOnGuard =
-      matchedGuard &&
-      (userRole === matchedGuard.role ||
-        (matchedGuard.role === "admin" && userRole === "super_admin"));
-
-    if (matchedGuard && !isAllowedOnGuard) {
+    if (matchedGuard && userRole !== matchedGuard.role) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = homePath;
       redirectUrl.search = "";

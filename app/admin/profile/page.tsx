@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requirePageRole } from "@/lib/data/profiles";
 
 export default async function AdminProfilePage() {
-  const profile = await requirePageRole(["admin", "super_admin"], "/admin/profile");
+  const profile = await requirePageRole(["admin"], "/admin/profile");
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

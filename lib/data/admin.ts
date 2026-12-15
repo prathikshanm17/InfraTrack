@@ -1,7 +1,6 @@
 import { getSupabaseEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type {
-  AdminTalukAccount,
   AdminUserRecord,
   AssetCategory,
   AuditLogEntry,
@@ -15,31 +14,20 @@ import type {
   WorkerOption,
 } from "@/types/domain";
 
-export interface AdminQueryScope {
-  role: "admin" | "super_admin";
-  userId: string;
-  talukIds: string[];
-  filterTalukId?: string | null;
-}
-
-export async function listAdminComplaints(
-  scope?: AdminQueryScope
-): Promise<ComplaintDetail[]> {
+export async function listAdminComplaints(): Promise<ComplaintDetail[]> {
   if (!getSupabaseEnv().isConfigured) return [];
-  if (scope?.role === "admin" && scope.talukIds.length === 0) return [];
 
   const supabase = await createClient();
-  let query = supabase
+  const { data: rows, error } = await supabase
     .from("complaints")
     .select(
       `
-      id, code, title, description, category, status, priority, area, taluk_id, lat, lng,
+      id, code, title, description, category, status, priority, area, lat, lng,
       accuracy_meters, location_source, captured_at, location_status,
       exif_lat, exif_lng, location_confidence_reason, ip_region_flag,
       sla_due_at, created_at, updated_at, citizen_id, assigned_worker_id,
       rejection_reason, internal_note, work_notes,
       assets ( name ),
-      taluks ( name ),
       citizen:profiles!complaints_citizen_id_fkey ( full_name ),
       worker:profiles!complaints_assigned_worker_id_fkey ( full_name ),
       complaint_photos ( id, storage_path, kind, created_at ),
@@ -49,25 +37,7 @@ export async function listAdminComplaints(
     )
     .order("created_at", { ascending: false });
 
-  if (scope?.role === "admin") {
-    query = query.in("taluk_id", scope.talukIds);
-  } else if (scope?.role === "super_admin" && scope.filterTalukId === "unset") {
-    query = query.is("taluk_id", null);
-  } else if (
-    scope?.role === "super_admin" &&
-    scope.filterTalukId &&
-    scope.filterTalukId !== "all"
-  ) {
-    query = query.eq("taluk_id", scope.filterTalukId);
-  }
-
-  const { data: rows, error } = await query;
-
-  if (error) {
-    console.error("[Admin:listComplaints]", error.message);
-    return [];
-  }
-  if (!rows) return [];
+  if (error || !rows) return [];
 
   // Collect all storage paths to batch-sign in one call
   const allPaths: string[] = [];
@@ -168,8 +138,6 @@ export async function listAdminComplaints(
       status: row.status as ComplaintStatus,
       priority: row.priority as ComplaintPriority,
       area: String(row.area),
-      talukId: typeof row.taluk_id === "string" ? row.taluk_id : null,
-      talukName: (row.taluks as { name?: string } | null)?.name ?? null,
       lat: Number(row.lat),
       lng: Number(row.lng),
       slaDueAt: typeof row.sla_due_at === "string" ? row.sla_due_at : null,
@@ -214,34 +182,16 @@ export async function listAdminComplaints(
   });
 }
 
-export async function listWorkers(
-  scope?: AdminQueryScope
-): Promise<WorkerOption[]> {
+export async function listWorkers(): Promise<WorkerOption[]> {
   if (!getSupabaseEnv().isConfigured) return [];
-  if (scope?.role === "admin" && scope.talukIds.length === 0) return [];
 
   const supabase = await createClient();
-  let workersQuery = supabase
-    .from("profiles")
-    .select(
-      "id, full_name, phone, taluk_id, is_active, assigned_area, assigned_categories, taluks ( name )"
-    )
-    .eq("role", "worker")
-    .order("full_name", { ascending: true });
-
-  if (scope?.role === "admin") {
-    workersQuery = workersQuery.in("taluk_id", scope.talukIds);
-  } else if (
-    scope?.role === "super_admin" &&
-    scope.filterTalukId &&
-    scope.filterTalukId !== "all" &&
-    scope.filterTalukId !== "unset"
-  ) {
-    workersQuery = workersQuery.eq("taluk_id", scope.filterTalukId);
-  }
-
   const [workersRes, activeComplaintsRes] = await Promise.all([
-    workersQuery,
+    supabase
+      .from("profiles")
+      .select("id, full_name, phone")
+      .eq("role", "worker")
+      .order("full_name", { ascending: true }),
     supabase
       .from("complaints")
       .select("assigned_worker_id")
@@ -258,67 +208,12 @@ export async function listWorkers(
     }
   }
 
-  return (workersRes.data ?? []).map((w) => {
-    const taluk = w.taluks as { name?: string } | null;
-    return {
-      id: String(w.id),
-      fullName: String(w.full_name),
-      phone: typeof w.phone === "string" ? w.phone : null,
-      activeTasks: counts.get(String(w.id)) ?? 0,
-      talukId: typeof w.taluk_id === "string" ? w.taluk_id : null,
-      talukName: taluk?.name ?? null,
-      isActive: w.is_active !== false,
-      assignedArea:
-        typeof w.assigned_area === "string" ? w.assigned_area : null,
-      assignedCategories: Array.isArray(w.assigned_categories)
-        ? (w.assigned_categories as AssetCategory[])
-        : [],
-    };
-  });
-}
-
-export async function listTalukAdmins(): Promise<AdminTalukAccount[]> {
-  if (!getSupabaseEnv().isConfigured) return [];
-
-  const supabase = await createClient();
-  const [adminsRes, linksRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, phone, is_active, must_change_password, created_at")
-      .eq("role", "admin")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("admin_taluks")
-      .select("user_id, taluk_id, taluks ( name )"),
-  ]);
-
-  const taluksByUser = new Map<
-    string,
-    { ids: string[]; names: string[] }
-  >();
-  for (const link of linksRes.data ?? []) {
-    const uid = String(link.user_id);
-    const tid = String(link.taluk_id);
-    const tname = (link.taluks as { name?: string } | null)?.name;
-    const entry = taluksByUser.get(uid) ?? { ids: [], names: [] };
-    entry.ids.push(tid);
-    if (tname) entry.names.push(tname);
-    taluksByUser.set(uid, entry);
-  }
-
-  return (adminsRes.data ?? []).map((a) => {
-    const mapped = taluksByUser.get(String(a.id)) ?? { ids: [], names: [] };
-    return {
-      id: String(a.id),
-      fullName: String(a.full_name),
-      phone: typeof a.phone === "string" ? a.phone : null,
-      talukIds: mapped.ids,
-      talukNames: mapped.names,
-      isActive: a.is_active !== false,
-      mustChangePassword: Boolean(a.must_change_password),
-      createdAt: String(a.created_at),
-    };
-  });
+  return (workersRes.data ?? []).map((w) => ({
+    id: String(w.id),
+    fullName: String(w.full_name),
+    phone: typeof w.phone === "string" ? w.phone : null,
+    activeTasks: counts.get(String(w.id)) ?? 0,
+  }));
 }
 
 export async function listAllUsers(): Promise<AdminUserRecord[]> {
@@ -339,11 +234,8 @@ export async function listAllUsers(): Promise<AdminUserRecord[]> {
   }));
 }
 
-export async function listMaintenanceRecords(
-  scope?: AdminQueryScope
-): Promise<MaintenanceRecord[]> {
+export async function listMaintenanceRecords(): Promise<MaintenanceRecord[]> {
   if (!getSupabaseEnv().isConfigured) return [];
-  if (scope?.role === "admin" && scope.talukIds.length === 0) return [];
 
   const supabase = await createClient();
   const { data } = await supabase
@@ -351,20 +243,15 @@ export async function listMaintenanceRecords(
     .select(
       `
       id, asset_id, summary, completed_at,
-      assets ( code, name, taluk_id, taluks ( name ) ),
+      assets ( code, name ),
       complaints ( code ),
       profiles ( full_name )
     `
     )
     .order("completed_at", { ascending: false });
 
-  const mapped = (data ?? []).map((r) => {
-    const asset = r.assets as {
-      code?: string;
-      name?: string;
-      taluk_id?: string | null;
-      taluks?: { name?: string } | null;
-    } | null;
+  return (data ?? []).map((r) => {
+    const asset = r.assets as { code?: string; name?: string } | null;
     const complaint = r.complaints as { code?: string } | null;
     const worker = r.profiles as { full_name?: string } | null;
     return {
@@ -372,48 +259,23 @@ export async function listMaintenanceRecords(
       assetId: String(r.asset_id),
       assetCode: asset?.code ?? "AST",
       assetName: asset?.name ?? "Asset",
-      talukId: typeof asset?.taluk_id === "string" ? asset.taluk_id : null,
-      talukName: asset?.taluks?.name ?? null,
       complaintCode: complaint?.code ?? null,
       workerName: worker?.full_name ?? null,
       summary: String(r.summary),
       completedAt: String(r.completed_at),
     };
   });
-
-  if (scope?.role === "admin") {
-    return mapped.filter((m) => m.talukId && scope.talukIds.includes(m.talukId));
-  }
-  if (
-    scope?.role === "super_admin" &&
-    scope.filterTalukId &&
-    scope.filterTalukId !== "all"
-  ) {
-    return scope.filterTalukId === "unset"
-      ? mapped.filter((m) => !m.talukId)
-      : mapped.filter((m) => m.talukId === scope.filterTalukId);
-  }
-  return mapped;
 }
 
-export async function listAuditLog(
-  limit = 100,
-  scope?: AdminQueryScope
-): Promise<AuditLogEntry[]> {
+export async function listAuditLog(limit = 100): Promise<AuditLogEntry[]> {
   if (!getSupabaseEnv().isConfigured) return [];
 
   const supabase = await createClient();
-  let query = supabase
+  const { data } = await supabase
     .from("audit_log")
-    .select("id, actor_id, action, entity_type, entity_id, details, created_at, profiles ( full_name )")
+    .select("id, action, entity_type, entity_id, details, created_at, profiles ( full_name )")
     .order("created_at", { ascending: false })
     .limit(limit);
-
-  if (scope?.role === "admin") {
-    query = query.eq("actor_id", scope.userId);
-  }
-
-  const { data } = await query;
 
   return (data ?? []).map((row) => {
     const actor = row.profiles as { full_name?: string } | null;

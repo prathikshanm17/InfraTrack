@@ -1,11 +1,4 @@
-export type UserRole = "citizen" | "admin" | "super_admin" | "worker";
-
-export interface TalukRecord {
-  id: string;
-  name: string;
-  slug: string;
-  active: boolean;
-}
+export type UserRole = "citizen" | "admin" | "worker";
 
 export type ComplaintStatus =
   | "pending"
@@ -73,8 +66,6 @@ export interface MapIssuePin {
   status: ComplaintStatus;
   priority: ComplaintPriority;
   area: string;
-  talukId?: string | null;
-  talukName?: string | null;
   lat: number;
   lng: number;
 }
@@ -85,8 +76,6 @@ export interface AssetRecord {
   name: string;
   category: AssetCategory;
   ward: string;
-  talukId?: string | null;
-  talukName?: string | null;
   conditionScore: number;
   lat: number;
   lng: number;
@@ -108,8 +97,6 @@ export interface ComplaintSummary {
   status: ComplaintStatus;
   priority: ComplaintPriority;
   area: string;
-  talukId?: string | null;
-  talukName?: string | null;
   lat: number;
   lng: number;
   slaDueAt: string | null;
@@ -154,23 +141,10 @@ export interface WorkerOption {
   fullName: string;
   phone: string | null;
   activeTasks: number;
-  talukId?: string | null;
-  talukName?: string | null;
   assignedCategories?: AssetCategory[];
   assignedArea?: string | null;
   isActive?: boolean;
   mustChangePassword?: boolean;
-}
-
-export interface AdminTalukAccount {
-  id: string;
-  fullName: string;
-  phone: string | null;
-  talukIds: string[];
-  talukNames: string[];
-  isActive?: boolean;
-  mustChangePassword?: boolean;
-  createdAt: string;
 }
 
 export interface AdminUserRecord {
@@ -178,7 +152,6 @@ export interface AdminUserRecord {
   fullName: string;
   phone: string | null;
   role: UserRole;
-  talukName?: string | null;
   createdAt: string;
 }
 
@@ -187,8 +160,6 @@ export interface MaintenanceRecord {
   assetId: string;
   assetCode: string;
   assetName: string;
-  talukId?: string | null;
-  talukName?: string | null;
   complaintCode: string | null;
   workerName: string | null;
   summary: string;

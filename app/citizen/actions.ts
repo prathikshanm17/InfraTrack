@@ -11,9 +11,8 @@ import {
   MAX_GPS_ACCURACY_METERS,
   MAX_PIN_ADJUST_METERS,
   MAX_REPORTS_PER_24H,
+  isWithinServiceArea,
 } from "@/lib/constants/geo";
-import { getActiveTalukById } from "@/lib/data/taluks";
-import { createAdminServiceClient } from "@/lib/supabase/admin-client";
 import {
   findNearbyOpenComplaints,
   haversineMeters,
@@ -208,7 +207,7 @@ export async function cleanupOrphanedDraftsAction(): Promise<
 
 export async function submitComplaintAction(
   formData: FormData
-): Promise<ActionResult<{ id: string; code: string; talukName: string }>> {
+): Promise<ActionResult<{ id: string; code: string }>> {
   const auth = await verifyActionRole(["citizen"]);
   if (!auth.ok) return { ok: false, error: auth.error };
 
@@ -240,7 +239,6 @@ export async function submitComplaintAction(
     title,
     description,
     area,
-    talukId,
     locationSource,
     lat,
     lng,
@@ -269,6 +267,13 @@ export async function submitComplaintAction(
       return {
         ok: false,
         error: "GPS coordinates and capture timestamp are required.",
+      };
+    }
+
+    if (!isWithinServiceArea(lat, lng)) {
+      return {
+        ok: false,
+        error: "Coordinates are outside the Bengaluru service area.",
       };
     }
 
@@ -310,6 +315,13 @@ export async function submitComplaintAction(
       return {
         ok: false,
         error: "Tap the map to place a pin before continuing.",
+      };
+    }
+
+    if (!isWithinServiceArea(lat, lng)) {
+      return {
+        ok: false,
+        error: "Map pin is outside the Bengaluru service area.",
       };
     }
 
@@ -396,36 +408,7 @@ export async function submitComplaintAction(
     if (err) return { ok: false, error: err };
   }
 
-  const activeTaluk = await getActiveTalukById(talukId);
-  if (!activeTaluk) {
-    return {
-      ok: false,
-      error: "Selected taluk is invalid or inactive.",
-    };
-  }
-
   const supabase = await createClient();
-
-  // Idempotency check: prevent double-submit from creating duplicate complaints
-  if (draftId) {
-    const { data: existingDraft } = await supabase
-      .from("complaints")
-      .select("id, code")
-      .eq("citizen_id", auth.profile.id)
-      .eq("draft_id", draftId)
-      .maybeSingle();
-
-    if (existingDraft) {
-      return {
-        ok: true,
-        data: {
-          id: String(existingDraft.id),
-          code: String(existingDraft.code),
-          talukName: activeTaluk.name,
-        },
-      };
-    }
-  }
 
   // Server-side rate limit: max 5 reports per user per 24 hours
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -586,7 +569,6 @@ export async function submitComplaintAction(
         title,
         description,
         area,
-        taluk_id: activeTaluk.id,
         landmark: landmark ?? null,
         draft_id: draftId ?? null,
         lat: finalLat,
@@ -639,55 +621,20 @@ export async function submitComplaintAction(
       note: "Submitted by citizen.",
     });
 
-    const adminNotifyClient = createAdminServiceClient() ?? supabase;
-    const [talukAdminRows, superAdminRows] = await Promise.all([
-      adminNotifyClient
-        .from("admin_taluks")
-        .select("user_id")
-        .eq("taluk_id", activeTaluk.id),
-      adminNotifyClient
-        .from("profiles")
-        .select("id")
-        .eq("role", "super_admin"),
-    ]);
-
-    const adminRecipientIds = Array.from(
-      new Set([
-        ...(talukAdminRows.data ?? []).map((r) => String(r.user_id)),
-        ...(superAdminRows.data ?? []).map((r) => String(r.id)),
-      ])
-    );
-
-    await Promise.all([
-      createNotificationRecord({
-        userId: auth.profile.id,
-        title: `${inserted.code} received (${activeTaluk.name})`,
-        body: `Your issue "${title}" in ${area} (${activeTaluk.name} taluk) is pending review.`,
-        href: `/citizen/complaints/${inserted.id}`,
-      }),
-      ...adminRecipientIds.map((adminId) =>
-        createNotificationRecord({
-          userId: adminId,
-          title: `New report ${inserted.code} (${activeTaluk.name})`,
-          body: `${title} in ${area}.`,
-          href: `/admin/complaints`,
-        })
-      ),
-    ]);
+    await createNotificationRecord({
+      userId: auth.profile.id,
+      title: `${inserted.code} received`,
+      body: `Your issue "${title}" in ${area} is pending municipal verification.`,
+      href: `/citizen/complaints/${inserted.id}`,
+    });
 
     revalidatePath("/citizen");
     revalidatePath("/citizen/complaints");
-    revalidatePath("/admin");
-    revalidatePath("/admin/complaints");
     revalidatePath("/issues");
 
     return {
       ok: true,
-      data: {
-        id: String(inserted.id),
-        code: String(inserted.code),
-        talukName: activeTaluk.name,
-      },
+      data: { id: String(inserted.id), code: String(inserted.code) },
     };
   } catch (err) {
     console.error("[Citizen:submitComplaint:exception]", err);

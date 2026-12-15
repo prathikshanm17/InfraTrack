@@ -85,8 +85,7 @@ export default async function TrackComplaintPage({
                   {complaint.title}
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {CATEGORY_LABELS[complaint.category]}: {complaint.area}
-                  {complaint.talukName ? ` (${complaint.talukName} taluk)` : ""},{" "}
+                  {CATEGORY_LABELS[complaint.category]}: {complaint.area},{" "}
                   <span className="font-mono">
                     {complaint.lat.toFixed(4)}, {complaint.lng.toFixed(4)}
                   </span>

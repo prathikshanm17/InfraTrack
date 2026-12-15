@@ -4,8 +4,10 @@ import { PublicFooter } from "@/components/public/PublicFooter";
 import { PublicHeader } from "@/components/public/PublicHeader";
 import { IssueMap } from "@/components/shared/IssueMap";
 import { Button } from "@/components/ui/button";
-import { getPublicLandingMetrics, listPublicMapPins } from "@/lib/data/complaints";
-import { FIXED_TALUK_NAMES } from "@/lib/constants/taluks";
+import {
+  getPublicLandingMetrics,
+  listPublicMapPins,
+} from "@/lib/data/complaints";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
 
@@ -37,9 +39,6 @@ export default async function HomePage() {
             <p className="text-sm leading-6 text-muted-foreground">
               Pin the exact site on the map, attach up to four photos, and
               follow municipal verification, crew dispatch, and repair closure.
-            </p>
-            <p className="text-xs leading-5 text-muted-foreground">
-              Served taluks: {FIXED_TALUK_NAMES.join(", ")}.
             </p>
 
             <div className="flex flex-wrap gap-3 pt-1">

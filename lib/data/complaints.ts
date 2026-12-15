@@ -37,7 +37,6 @@ export function haversineMeters(
 
 function mapSummaryRow(row: Record<string, unknown>): ComplaintSummary {
   const asset = row.assets as { name?: string } | null;
-  const taluk = row.taluks as { name?: string } | null;
   return {
     id: String(row.id),
     code: String(row.code ?? ""),
@@ -46,8 +45,6 @@ function mapSummaryRow(row: Record<string, unknown>): ComplaintSummary {
     status: (row.status as ComplaintStatus) ?? "pending",
     priority: (row.priority as ComplaintPriority) ?? "medium",
     area: String(row.area ?? ""),
-    talukId: typeof row.taluk_id === "string" ? row.taluk_id : null,
-    talukName: taluk?.name ?? null,
     lat: Number(row.lat ?? 12.9716),
     lng: Number(row.lng ?? 77.5946),
     slaDueAt: typeof row.sla_due_at === "string" ? row.sla_due_at : null,
@@ -65,9 +62,7 @@ export async function listPublicMapPins(): Promise<MapIssuePin[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("complaints")
-    .select(
-      "id, code, title, category, status, priority, area, taluk_id, lat, lng, taluks ( name )"
-    )
+    .select("id, code, title, category, status, priority, area, lat, lng")
     .order("created_at", { ascending: false })
     .limit(200);
 
@@ -75,22 +70,17 @@ export async function listPublicMapPins(): Promise<MapIssuePin[]> {
     return [];
   }
 
-  return data.map((r) => {
-    const taluk = r.taluks as { name?: string } | null;
-    return {
-      id: String(r.id),
-      code: String(r.code),
-      title: String(r.title),
-      category: r.category as AssetCategory,
-      status: r.status as ComplaintStatus,
-      priority: r.priority as ComplaintPriority,
-      area: String(r.area),
-      talukId: typeof r.taluk_id === "string" ? r.taluk_id : null,
-      talukName: taluk?.name ?? null,
-      lat: Number(r.lat),
-      lng: Number(r.lng),
-    };
-  });
+  return data.map((r) => ({
+    id: String(r.id),
+    code: String(r.code),
+    title: String(r.title),
+    category: r.category as AssetCategory,
+    status: r.status as ComplaintStatus,
+    priority: r.priority as ComplaintPriority,
+    area: String(r.area),
+    lat: Number(r.lat),
+    lng: Number(r.lng),
+  }));
 }
 
 export async function getPublicLandingMetrics(): Promise<PublicLandingMetrics> {
@@ -158,11 +148,10 @@ export async function trackComplaintByCode(
     .from("complaints")
     .select(
       `
-      id, code, title, description, category, status, priority, area, taluk_id, lat, lng,
+      id, code, title, description, category, status, priority, area, lat, lng,
       sla_due_at, created_at, updated_at, citizen_id, assigned_worker_id,
       rejection_reason,
-      assets ( name ),
-      taluks ( name )
+      assets ( name )
     `
     )
     .eq("code", code)
@@ -226,10 +215,9 @@ export async function listCitizenComplaints(
     .from("complaints")
     .select(
       `
-      id, code, title, category, status, priority, area, taluk_id, lat, lng,
+      id, code, title, category, status, priority, area, lat, lng,
       sla_due_at, created_at, updated_at,
-      assets ( name ),
-      taluks ( name )
+      assets ( name )
     `
     )
     .eq("citizen_id", citizenId)
@@ -248,11 +236,10 @@ export async function getCitizenComplaintDetail(
     .from("complaints")
     .select(
       `
-      id, code, title, description, category, status, priority, area, taluk_id, lat, lng,
+      id, code, title, description, category, status, priority, area, lat, lng,
       sla_due_at, created_at, updated_at, citizen_id, assigned_worker_id,
       rejection_reason, work_notes,
       assets ( name ),
-      taluks ( name ),
       worker:profiles!complaints_assigned_worker_id_fkey ( full_name )
     `
     )

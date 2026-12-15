@@ -15,7 +15,6 @@ export function getSafeRedirectPath(
 export function getRoleHomePath(role: UserRole): string {
   switch (role) {
     case "admin":
-    case "super_admin":
       return "/admin";
     case "worker":
       return "/worker";

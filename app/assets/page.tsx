@@ -4,7 +4,6 @@ import { PublicFooter } from "@/components/public/PublicFooter";
 import { PublicHeader } from "@/components/public/PublicHeader";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { listAssets } from "@/lib/data/assets";
-import { listActiveTaluks } from "@/lib/data/taluks";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PublicAssetsPage() {
-  const [assets, taluks] = await Promise.all([listAssets(), listActiveTaluks()]);
+  const assets = await listAssets();
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -28,7 +27,7 @@ export default async function PublicAssetsPage() {
           count={assets.length}
           description="Read-only registry of municipal roads, bridges, streetlights, parks, pipelines, and public buildings."
         />
-        <CitizenAssetsTable assets={assets} taluks={taluks} />
+        <CitizenAssetsTable assets={assets} />
       </main>
       <PublicFooter />
     </div>

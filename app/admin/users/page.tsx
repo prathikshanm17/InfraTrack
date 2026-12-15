@@ -4,7 +4,7 @@ import { listAllUsers } from "@/lib/data/admin";
 import { requirePageRole } from "@/lib/data/profiles";
 
 export default async function AdminUsersPage() {
-  await requirePageRole(["admin", "super_admin"], "/admin/users");
+  await requirePageRole(["admin"], "/admin/users");
   const users = await listAllUsers();
 
   return (

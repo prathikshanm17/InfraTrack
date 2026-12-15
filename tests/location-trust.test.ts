@@ -120,7 +120,6 @@ describe("location trust helpers", () => {
       accuracyMeters: 18,
       capturedAt: new Date().toISOString(),
       area: "MG Road, Bengaluru",
-      talukId: "22222222-2222-4222-8222-222222222222",
       landmark: "Near Metro Pillar 42",
       draftId: "11111111-1111-4111-8111-111111111111",
       draftPhotoPaths: ["user-1/drafts/11111111-1111-4111-8111-111111111111/a.jpg"],
@@ -137,7 +136,6 @@ describe("location trust helpers", () => {
       accuracyMeters: null,
       capturedAt: null,
       area: "12th Main Road, Indiranagar, Bengaluru",
-      talukId: "22222222-2222-4222-8222-222222222222",
     });
     expect(manualResult.success).toBe(true);
   });
@@ -153,7 +151,6 @@ describe("location trust helpers", () => {
       accuracyMeters: 20,
       capturedAt: new Date().toISOString(),
       area: "MG Road, Bengaluru",
-      talukId: "22222222-2222-4222-8222-222222222222",
       landmark: "Near Metro Pillar 42",
       draftId: "11111111-1111-4111-8111-111111111111",
       draftPhotoPaths: ["user-1/drafts/11111111-1111-4111-8111-111111111111/a.jpg"],

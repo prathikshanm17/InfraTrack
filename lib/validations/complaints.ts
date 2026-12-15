@@ -40,7 +40,6 @@ export const submitComplaintSchema = z.object({
     .trim()
     .min(2, "Enter the ward or locality name.")
     .max(200, "Area name must be 200 characters or fewer."),
-  talukId: z.string().uuid("Choose the taluk where the issue is located."),
   locationSource: z.enum(["gps", "map_pin", "manual"]).default("gps"),
   lat: z.number().min(-90).max(90).nullable(),
   lng: z.number().min(-180).max(180).nullable(),

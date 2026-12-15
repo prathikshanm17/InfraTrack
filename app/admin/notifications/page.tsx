@@ -4,7 +4,7 @@ import { listUserNotifications } from "@/lib/data/notifications";
 import { requirePageRole } from "@/lib/data/profiles";
 
 export default async function AdminNotificationsPage() {
-  const profile = await requirePageRole(["admin", "super_admin"], "/admin/notifications");
+  const profile = await requirePageRole(["admin"], "/admin/notifications");
   const notifications = await listUserNotifications(profile.id, 50);
 
   return (
