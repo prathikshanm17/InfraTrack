@@ -446,8 +446,8 @@ export async function adminCloseComplaintAction(
   await createNotificationRecord({
     userId: String(complaint.citizen_id),
     title: `${complaint.code} closed`,
-    body: "Your complaint has been closed. You can submit a rating anytime.",
-    href: `/citizen/complaints/${complaint.id}`,
+    body: "Your complaint has been closed. Rate this repair to share your feedback.",
+    href: `/citizen/complaints/${complaint.id}#rate-repair`,
   });
 
   await recordAuditLog({
@@ -461,6 +461,70 @@ export async function adminCloseComplaintAction(
   revalidatePath("/admin/complaints");
   revalidatePath("/admin/audit-log");
   return { ok: true, data: { message: `${complaint.code} closed.` } };
+}
+
+export async function adminReopenComplaintAction(
+  complaintId: string,
+  reason = "Reopened by administrator after low citizen rating."
+): Promise<ActionResult<{ message: string }>> {
+  const auth = await verifyActionRole(["admin"]);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  const { data: complaint } = await supabase
+    .from("complaints")
+    .select("id, code, status, citizen_id, taluk_id")
+    .eq("id", complaintId)
+    .single();
+
+  if (!complaint) return { ok: false, error: "Complaint not found." };
+  const denyReopen = assertTalukAccess(auth.profile, complaint.taluk_id);
+  if (denyReopen) return { ok: false, error: denyReopen };
+
+  const fromStatus = complaint.status as ComplaintStatus;
+  if (!canTransitionStatus(fromStatus, "pending", "admin")) {
+    return {
+      ok: false,
+      error: `Cannot reopen complaint from '${fromStatus}' status.`,
+    };
+  }
+
+  const trimmedReason = reason.trim() || "Reopened by administrator.";
+  const { error } = await supabase
+    .from("complaints")
+    .update({ status: "pending", assigned_worker_id: null, assigned_at: null })
+    .eq("id", complaintId);
+
+  if (error) return { ok: false, error: error.message };
+
+  await supabase.from("status_history").insert({
+    complaint_id: complaintId,
+    from_status: fromStatus,
+    to_status: "pending",
+    changed_by: auth.profile.id,
+    note: trimmedReason,
+  });
+
+  await createNotificationRecord({
+    userId: String(complaint.citizen_id),
+    title: `${complaint.code} reopened`,
+    body: "An administrator reopened this report for follow-up repair.",
+    href: `/citizen/complaints/${complaint.id}`,
+  });
+
+  await recordAuditLog({
+    actorId: auth.profile.id,
+    action: "reopen_complaint",
+    entityType: "complaint",
+    entityId: String(complaint.code),
+    details: { reason: trimmedReason },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/complaints");
+  revalidatePath("/admin/audit-log");
+  revalidatePath(`/citizen/complaints/${complaint.id}`);
+  return { ok: true, data: { message: `${complaint.code} reopened.` } };
 }
 
 export async function sendBackToWorkerAction(

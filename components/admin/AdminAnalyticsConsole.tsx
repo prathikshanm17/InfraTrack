@@ -221,6 +221,27 @@ export function AdminAnalyticsConsole({
     [filtered]
   );
 
+  const ratingSummary = React.useMemo(() => {
+    const closedItems = filtered.filter((c) => c.status === "closed");
+    const ratedClosed = closedItems.filter((c) => c.rating !== null).length;
+    const unratedClosed = closedItems.length - ratedClosed;
+    const distribution = [5, 4, 3, 2, 1].map((score) => ({
+      score,
+      label:
+        score === 5
+          ? "5 Excellent"
+          : score === 4
+            ? "4 Very good"
+            : score === 3
+              ? "3 Good"
+              : score === 2
+                ? "2 Fair"
+                : "1 Poor",
+      count: filtered.filter((c) => c.rating?.score === score).length,
+    }));
+    return { ratedClosed, unratedClosed, distribution };
+  }, [filtered]);
+
   const byTaluk = React.useMemo(() => {
     return taluks.map((t) => {
       const items = filtered.filter((c) => c.talukId === t.id);
@@ -484,6 +505,44 @@ export function AdminAnalyticsConsole({
                 )}
               </tbody>
             </table>
+          </section>
+
+          <section className="overflow-x-auto rounded-[4px] border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <h2 className="text-sm font-semibold text-foreground">
+                Rating distribution and closed issue coverage
+              </h2>
+              <div className="flex flex-wrap gap-4 font-mono text-xs text-muted-foreground">
+                <span>Rated closed: {ratingSummary.ratedClosed}</span>
+                <span>Unrated closed: {ratingSummary.unratedClosed}</span>
+              </div>
+            </div>
+            {!hasAnyRating ? (
+              <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+                No ratings yet
+              </p>
+            ) : (
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-border bg-secondary/60 text-xs font-medium text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2.5">Score</th>
+                    <th className="px-4 py-2.5">Count</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {ratingSummary.distribution.map((row) => (
+                    <tr key={row.score}>
+                      <td className="px-4 py-2.5 font-medium text-foreground">
+                        {row.label}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs">
+                        {row.count}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </section>
 
           <section className="overflow-x-auto rounded-[4px] border border-border bg-card">

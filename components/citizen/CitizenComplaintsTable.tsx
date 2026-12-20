@@ -138,16 +138,28 @@ export function CitizenComplaintsTable({
         r.area.toLowerCase().includes(q)
       }
       onRowClick={(r) => router.push(`/citizen/complaints/${r.id}`)}
-      rowActions={(r) => (
-        <Button
-          asChild
-          size="sm"
-          variant="outline"
-          className="min-h-[44px] sm:min-h-[32px]"
-        >
-          <Link href={`/citizen/complaints/${r.id}`}>View</Link>
-        </Button>
-      )}
+      rowActions={(r) =>
+        r.status === "closed" && r.hasRating === false ? (
+          <Button
+            asChild
+            size="sm"
+            className="min-h-[44px] sm:min-h-[32px]"
+          >
+            <Link href={`/citizen/complaints/${r.id}#rate-repair`}>
+              Rate this repair
+            </Link>
+          </Button>
+        ) : (
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="min-h-[44px] sm:min-h-[32px]"
+          >
+            <Link href={`/citizen/complaints/${r.id}`}>View</Link>
+          </Button>
+        )
+      }
       emptyState={
         <EmptyState
           icon={ClipboardList}

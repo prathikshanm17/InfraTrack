@@ -27,6 +27,7 @@ export const STATUS_TRANSITIONS: readonly StatusTransitionRule[] = [
   { from: "completed", to: "closed", allowedRole: "admin", label: "Close issue" },
   { from: "completed", to: "in_progress", allowedRole: "admin", label: "Send back to worker" },
   { from: "closed", to: "pending", allowedRole: "citizen", label: "Reopen issue" },
+  { from: "closed", to: "pending", allowedRole: "admin", label: "Reopen issue" },
 ] as const;
 
 export function canTransitionStatus(

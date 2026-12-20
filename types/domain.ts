@@ -121,6 +121,7 @@ export interface ComplaintSummary {
   createdAt: string;
   updatedAt: string;
   assetName: string | null;
+  hasRating?: boolean;
 }
 
 export interface ComplaintDetail extends ComplaintSummary {

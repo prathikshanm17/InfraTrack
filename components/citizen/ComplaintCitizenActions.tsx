@@ -148,6 +148,7 @@ export function ComplaintCitizenActions({
 
       {isClosed && !existingRating ? (
         <form
+          id="rate-repair"
           onSubmit={handleRate}
           className="space-y-3 rounded-[4px] border border-border bg-card p-5"
         >
@@ -194,7 +195,12 @@ export function ComplaintCitizenActions({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="rating-comment">Comment (optional, max 500 chars)</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="rating-comment">Comment (optional)</Label>
+              <span className="font-mono text-xs text-muted-foreground">
+                {comment.length}/500
+              </span>
+            </div>
             <Textarea
               id="rating-comment"
               value={comment}

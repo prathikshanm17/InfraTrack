@@ -95,7 +95,7 @@ export async function getWorkerTaskDetail(
       .eq("complaint_id", complaintId)
       .order("created_at", { ascending: true }),
     supabase
-      .from("ratings")
+      .from("worker_task_ratings")
       .select("score, comment, created_at")
       .eq("complaint_id", complaintId)
       .order("created_at", { ascending: false }),

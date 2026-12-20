@@ -835,15 +835,15 @@ export async function citizenReopenComplaintAction(input: {
   });
 
   const adminLookupClient = createAdminServiceClient() ?? supabase;
-  const { data: admins } = await adminLookupClient
-    .from("profiles")
-    .select("id")
-    .eq("role", "admin")
-    .or(
-      complaint.taluk_id
-        ? `taluk_id.eq.${complaint.taluk_id},is_super_admin.eq.true`
-        : "is_super_admin.eq.true"
-    );
+  const { data: admins } = complaint.taluk_id
+    ? await adminLookupClient
+        .from("profiles")
+        .select("id")
+        .eq("role", "admin")
+        .eq("taluk_id", complaint.taluk_id)
+        .eq("is_super_admin", false)
+        .eq("is_active", true)
+    : { data: [] as Array<{ id: string }> };
 
   await Promise.all([
     createNotificationRecord({
@@ -885,105 +885,27 @@ export async function rateComplaintAction(input: {
   }
 
   const supabase = await createClient();
-  const { data: complaint } = await supabase
-    .from("complaints")
-    .select("id, code, status, taluk_id, assigned_worker_id")
-    .eq("id", parsed.data.complaintId)
-    .eq("citizen_id", auth.profile.id)
-    .single();
-
-  if (!complaint) {
-    return { ok: false, error: "Complaint not found." };
-  }
-
-  if (complaint.status !== "closed") {
-    return {
-      ok: false,
-      error: "You can only rate a complaint after it is closed.",
-    };
-  }
-
-  const { count: closedCount } = await supabase
-    .from("status_history")
-    .select("id", { count: "exact", head: true })
-    .eq("complaint_id", parsed.data.complaintId)
-    .eq("to_status", "closed");
-
-  const closureSeq = Math.max(1, closedCount ?? 1);
-
-  const { data: existingForClosure } = await supabase
-    .from("ratings")
-    .select("id")
-    .eq("complaint_id", parsed.data.complaintId)
-    .eq("closure_seq", closureSeq)
-    .maybeSingle();
-
-  if (existingForClosure) {
-    return {
-      ok: false,
-      error: "You have already rated this closure.",
-    };
-  }
-
-  const { error } = await supabase.from("ratings").insert({
-    complaint_id: parsed.data.complaintId,
-    citizen_id: auth.profile.id,
-    score: parsed.data.score,
-    comment: parsed.data.comment,
-    closure_seq: closureSeq,
+  const { error } = await supabase.rpc("submit_rating", {
+    p_complaint_id: parsed.data.complaintId,
+    p_score: parsed.data.score,
+    p_comment: parsed.data.comment ?? null,
   });
 
   if (error) {
     console.error("[Citizen:rate]", error.message);
-    return { ok: false, error: "Could not save rating." };
+    return {
+      ok: false,
+      error: error.message || "Could not save rating.",
+    };
   }
-
-  await supabase.from("status_history").insert({
-    complaint_id: parsed.data.complaintId,
-    from_status: "closed",
-    to_status: "closed",
-    changed_by: auth.profile.id,
-    note: parsed.data.comment
-      ? `Citizen rated repair ${parsed.data.score} of 5: "${parsed.data.comment}"`
-      : `Citizen rated repair ${parsed.data.score} of 5.`,
-  });
-
-  const adminLookupClient = createAdminServiceClient() ?? supabase;
-  const { data: admins } = await adminLookupClient
-    .from("profiles")
-    .select("id")
-    .eq("role", "admin")
-    .or(
-      complaint.taluk_id
-        ? `taluk_id.eq.${complaint.taluk_id},is_super_admin.eq.true`
-        : "is_super_admin.eq.true"
-    );
-
-  const notifications = (admins ?? []).map((adminRow) =>
-    createNotificationRecord({
-      userId: String(adminRow.id),
-      title: `${complaint.code} was rated ${parsed.data.score} of 5`,
-      body: parsed.data.comment ?? "Citizen submitted feedback on closed issue.",
-      href: `/admin/complaints`,
-    })
-  );
-
-  if (complaint.assigned_worker_id) {
-    notifications.push(
-      createNotificationRecord({
-        userId: String(complaint.assigned_worker_id),
-        title: `${complaint.code} rated ${parsed.data.score} of 5`,
-        body: parsed.data.comment ?? "Citizen rated your completed repair.",
-        href: `/worker/tasks/${parsed.data.complaintId}`,
-      })
-    );
-  }
-
-  await Promise.all(notifications);
 
   revalidatePath(`/citizen/complaints/${parsed.data.complaintId}`);
+  revalidatePath("/citizen/complaints");
+  revalidatePath("/citizen");
+  revalidatePath("/admin");
   revalidatePath("/admin/complaints");
   revalidatePath("/admin/analytics");
+  revalidatePath("/worker");
   revalidatePath(`/worker/tasks/${parsed.data.complaintId}`);
   return { ok: true, data: { message: "Rating submitted. Thank you." } };
 }

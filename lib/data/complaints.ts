@@ -235,14 +235,26 @@ export async function listCitizenComplaints(
       id, code, title, category, status, priority, area, taluk_id, lat, lng,
       sla_due_at, created_at, updated_at,
       taluks!complaints_taluk_id_fkey ( name ),
-      assets ( name )
+      assets ( name ),
+      ratings ( id )
     `
     )
     .eq("citizen_id", citizenId)
     .order("created_at", { ascending: false });
 
   if (error || !data) return [];
-  return data.map((row) => mapSummaryRow(row as Record<string, unknown>));
+  return data.map((row) => {
+    const summary = mapSummaryRow(row as Record<string, unknown>);
+    const ratingsList = Array.isArray(row.ratings)
+      ? row.ratings
+      : row.ratings
+        ? [row.ratings]
+        : [];
+    return {
+      ...summary,
+      hasRating: ratingsList.length > 0,
+    };
+  });
 }
 
 export async function getCitizenComplaintDetail(

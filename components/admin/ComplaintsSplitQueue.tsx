@@ -7,6 +7,7 @@ import { ArrowLeft, ClipboardList } from "lucide-react";
 import { toast } from "sonner";
 import {
   adminCloseComplaintAction,
+  adminReopenComplaintAction,
   assignWorkerAction,
   rejectComplaintAction,
   requestNewPhotoAction,
@@ -87,6 +88,7 @@ export function ComplaintsSplitQueue({
   const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
+  const [ratingFilter, setRatingFilter] = React.useState<string>("all");
   const [selectedId, setSelectedId] = React.useState<string | null>(
     complaints[0]?.id ?? null
   );
@@ -146,6 +148,24 @@ export function ComplaintsSplitQueue({
         return false;
       }
       if (
+        ratingFilter === "rated" &&
+        !c.rating
+      ) {
+        return false;
+      }
+      if (
+        ratingFilter === "not_rated" &&
+        (c.status !== "closed" || Boolean(c.rating))
+      ) {
+        return false;
+      }
+      if (
+        ratingFilter === "low" &&
+        (!c.rating || c.rating.score > 2)
+      ) {
+        return false;
+      }
+      if (
         q &&
         !c.code.toLowerCase().includes(q) &&
         !c.title.toLowerCase().includes(q) &&
@@ -155,7 +175,7 @@ export function ComplaintsSplitQueue({
       }
       return true;
     });
-  }, [complaints, query, statusFilter]);
+  }, [complaints, query, statusFilter, ratingFilter]);
 
   const selected = React.useMemo(
     () => filtered.find((c) => c.id === selectedId) ?? filtered[0] ?? null,
@@ -347,6 +367,28 @@ export function ComplaintsSplitQueue({
     router.refresh();
   }
 
+  async function handleReopenLowRating(forReassign = false) {
+    if (!selected) return;
+    setPending(true);
+    const res = await adminReopenComplaintAction(
+      selected.id,
+      forReassign
+        ? "Reopened by administrator for worker reassignment after low rating."
+        : "Reopened by administrator after low citizen rating."
+    );
+    setPending(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(
+      forReassign
+        ? `${selected.code} reopened. Select a worker above to reassign.`
+        : res.data.message
+    );
+    router.refresh();
+  }
+
   async function handleTransfer() {
     if (!selected) return;
     setPending(true);
@@ -430,6 +472,17 @@ export function ComplaintsSplitQueue({
                 {s.replace("_", " ")}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+        <Select value={ratingFilter} onValueChange={setRatingFilter}>
+          <SelectTrigger className="sm:w-44" aria-label="Filter by rating">
+            <SelectValue placeholder="All ratings" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All ratings</SelectItem>
+            <SelectItem value="rated">Rated</SelectItem>
+            <SelectItem value="not_rated">Not rated yet</SelectItem>
+            <SelectItem value="low">Low ratings (1-2)</SelectItem>
           </SelectContent>
         </Select>
         <span className="ml-auto font-mono text-xs text-muted-foreground">
@@ -858,7 +911,7 @@ export function ComplaintsSplitQueue({
                           <Badge variant="alert">Low rating</Badge>
                         ) : null}
                         <span className="font-mono font-semibold text-foreground">
-                          {selected.rating.score} of 5
+                          Rated {selected.rating.score} of 5
                         </span>
                       </div>
                     ) : (
@@ -881,6 +934,28 @@ export function ComplaintsSplitQueue({
                           { day: "numeric", month: "short", year: "numeric" }
                         )}
                       </p>
+                      {selected.rating.score <= 2 &&
+                      selected.status === "closed" ? (
+                        <div className="flex flex-wrap gap-2 pt-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleReopenLowRating(false)}
+                            disabled={pending}
+                          >
+                            Reopen
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => void handleReopenLowRating(true)}
+                            disabled={pending}
+                          >
+                            Reassign worker
+                          </Button>
+                        </div>
+                      ) : null}
                     </>
                   ) : null}
                 </div>
