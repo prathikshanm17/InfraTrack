@@ -11,7 +11,7 @@ export async function listSuperAdminTalukAdmins(): Promise<TalukAdminRecord[]> {
   const { data } = await supabase
     .from("profiles")
     .select(
-      "id, full_name, phone, taluk_id, taluks ( name ), is_active, must_change_password, created_at"
+      "id, full_name, phone, taluk_id, taluks!profiles_taluk_id_fkey ( name ), is_active, must_change_password, created_at"
     )
     .eq("role", "admin")
     .eq("is_super_admin", false)

@@ -823,7 +823,12 @@ export async function createWorkerAction(
     );
 
   if (roleError) {
-    return { ok: false, error: roleError.message };
+    console.error("[Admin:createWorker:upsert]", roleError.message);
+    await serviceClient.auth.admin.deleteUser(created.user.id);
+    return {
+      ok: false,
+      error: `Could not create worker, nothing was saved. ${roleError.message}`,
+    };
   }
 
   await recordAuditLog({
@@ -840,6 +845,7 @@ export async function createWorkerAction(
   });
 
   revalidatePath("/admin/workers");
+  revalidatePath("/admin/complaints");
   revalidatePath("/admin/users");
   revalidatePath("/admin/audit-log");
   return {
@@ -899,6 +905,7 @@ export async function toggleWorkerActiveAction(
   });
 
   revalidatePath("/admin/workers");
+  revalidatePath("/admin/complaints");
   revalidatePath("/admin/users");
   revalidatePath("/admin/audit-log");
   return {

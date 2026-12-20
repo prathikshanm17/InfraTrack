@@ -35,7 +35,7 @@ export const getCurrentUserProfile = cache(
 
     const { data: profile, error } = await supabase
       .from("profiles")
-      .select("id, full_name, phone, role, taluk_id, is_super_admin, taluks ( name )")
+      .select("id, full_name, phone, role, taluk_id, is_super_admin, taluks!profiles_taluk_id_fkey ( name )")
       .eq("id", user.id)
       .single();
 

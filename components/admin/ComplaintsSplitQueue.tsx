@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { toast } from "sonner";
@@ -191,7 +192,9 @@ export function ComplaintsSplitQueue({
         : defaultSlaDate()
     );
     const sameTalukWorkers = workers.filter(
-      (w) => !selected.talukId || w.talukId === selected.talukId
+      (w) =>
+        w.isActive !== false &&
+        (!selected.talukId || w.talukId === selected.talukId)
     );
     setWorkerId(
       selected.assignedWorkerId ?? sameTalukWorkers[0]?.id ?? ""
@@ -696,23 +699,43 @@ export function ComplaintsSplitQueue({
                       Assign Field Worker
                       {selected.talukName ? ` (${selected.talukName})` : ""}
                     </Label>
-                    <Select value={workerId} onValueChange={setWorkerId}>
-                      <SelectTrigger id="triage-worker">
-                        <SelectValue placeholder="Select worker" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {workers
-                          .filter(
-                            (w) =>
-                              !selected.talukId || w.talukId === selected.talukId
-                          )
-                          .map((w) => (
-                            <SelectItem key={w.id} value={w.id}>
-                              {w.fullName} ({w.activeTasks} open)
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
+                    {(() => {
+                      const activeTalukWorkers = workers.filter(
+                        (w) =>
+                          w.isActive !== false &&
+                          (!selected.talukId || w.talukId === selected.talukId)
+                      );
+                      if (activeTalukWorkers.length === 0) {
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-border bg-card p-3 text-xs text-muted-foreground">
+                            <span>
+                              No active workers in{" "}
+                              {selected.talukName ?? "this taluk"} yet.
+                            </span>
+                            <Link
+                              href="/admin/workers"
+                              className="font-medium text-primary hover:underline"
+                            >
+                              Add worker
+                            </Link>
+                          </div>
+                        );
+                      }
+                      return (
+                        <Select value={workerId} onValueChange={setWorkerId}>
+                          <SelectTrigger id="triage-worker">
+                            <SelectValue placeholder="Select worker" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {activeTalukWorkers.map((w) => (
+                              <SelectItem key={w.id} value={w.id}>
+                                {w.fullName} ({w.activeTasks} open)
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      );
+                    })()}
                   </div>
                 ) : null}
 

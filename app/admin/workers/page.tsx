@@ -20,7 +20,7 @@ export default async function AdminWorkersPage() {
         countLabel="workers"
         description="Provision worker accounts and monitor open field tasks in your taluk."
       />
-      <WorkersManager workers={workers} />
+      <WorkersManager workers={workers} talukName={profile.talukName} />
     </div>
   );
 }

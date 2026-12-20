@@ -12,6 +12,7 @@ import {
 } from "@/app/admin/actions";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,14 +37,17 @@ import type { AssetCategory, TalukRecord, WorkerOption } from "@/types/domain";
 
 export function WorkersManager({
   workers,
+  talukName = null,
   isSuperAdmin = false,
   taluks = [],
 }: {
   workers: WorkerOption[];
+  talukName?: string | null;
   isSuperAdmin?: boolean;
   taluks?: TalukRecord[];
 }) {
   const router = useRouter();
+  const [showInactive, setShowInactive] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -182,8 +186,18 @@ export function WorkersManager({
       ),
     },
     {
+      key: "status",
+      header: "Status",
+      sortValue: (w) => (w.isActive === false ? 1 : 0),
+      render: (w) => (
+        <Badge variant={w.isActive === false ? "default" : "primary"}>
+          {w.isActive === false ? "Inactive" : "Active"}
+        </Badge>
+      ),
+    },
+    {
       key: "activeTasks",
-      header: "Active Tasks",
+      header: "Open Tasks",
       sortValue: (w) => w.activeTasks,
       render: (w) => (
         <span className="font-mono text-xs font-medium">{w.activeTasks}</span>
@@ -248,9 +262,23 @@ export function WorkersManager({
     },
   ];
 
+  const visibleWorkers = React.useMemo(
+    () => (showInactive ? workers : workers.filter((w) => w.isActive !== false)),
+    [workers, showInactive]
+  );
+
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={showInactive}
+            onChange={(e) => setShowInactive(e.target.checked)}
+            className="h-4 w-4 rounded-[4px] border border-border accent-primary"
+          />
+          Show inactive workers
+        </label>
         <Button size="sm" onClick={() => setOpen(true)} className="min-h-[44px]">
           <Plus className="h-4 w-4" strokeWidth={1.75} />
           Add worker
@@ -258,7 +286,7 @@ export function WorkersManager({
       </div>
 
       <DataTable
-        data={workers}
+        data={visibleWorkers}
         columns={columns}
         getRowId={(w) => w.id}
         searchPlaceholder="Search workers by name or phone..."
@@ -269,9 +297,9 @@ export function WorkersManager({
         emptyState={
           <EmptyState
             icon={Wrench}
-            title="No field workers found"
-            description="Create worker accounts so complaints can be dispatched to field crews."
-            actionLabel="Add first worker"
+            title={`No workers in ${talukName ?? "this taluk"} yet`}
+            description="Add a field worker so complaints in your taluk can be assigned."
+            actionLabel="Add worker"
             onAction={() => setOpen(true)}
           />
         }

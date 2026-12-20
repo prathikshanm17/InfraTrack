@@ -233,7 +233,7 @@ export async function listWorkers(
   const supabase = await createClient();
   let workersQuery = supabase
     .from("profiles")
-    .select("id, full_name, phone, taluk_id, taluks ( name ), assigned_area, is_active, must_change_password")
+    .select("id, full_name, phone, taluk_id, taluks!profiles_taluk_id_fkey ( name ), assigned_area, is_active, must_change_password")
     .eq("role", "worker")
     .order("full_name", { ascending: true });
 
@@ -254,6 +254,10 @@ export async function listWorkers(
     workersQuery,
     activeQuery,
   ]);
+
+  if (workersRes.error) {
+    console.error("[Admin:listWorkers]", workersRes.error.message);
+  }
 
   const counts = new Map<string, number>();
   for (const row of activeComplaintsRes.data ?? []) {
@@ -287,7 +291,7 @@ export async function listTalukAdmins(): Promise<TalukAdminRecord[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, taluk_id, taluks ( name ), is_active, must_change_password, created_at")
+    .select("id, full_name, phone, taluk_id, taluks!profiles_taluk_id_fkey ( name ), is_active, must_change_password, created_at")
     .eq("role", "admin")
     .eq("is_super_admin", false)
     .order("created_at", { ascending: false });
