@@ -11,6 +11,7 @@ export interface BreadcrumbItem {
 export function PageHeader({
   title,
   count,
+  countLabel,
   description,
   breadcrumbs,
   action,
@@ -18,6 +19,7 @@ export function PageHeader({
 }: {
   title: string;
   count?: number;
+  countLabel?: string;
   description?: string;
   breadcrumbs?: BreadcrumbItem[];
   action?: React.ReactNode;
@@ -54,7 +56,9 @@ export function PageHeader({
             </h1>
             {typeof count === "number" ? (
               <span className="rounded-[4px] border border-border bg-secondary px-2 py-0.5 font-mono text-xs font-medium text-secondary-foreground">
-                {count}
+                {countLabel
+                  ? `${count} ${count === 1 ? countLabel.replace(/s$/, "") : countLabel}`
+                  : count}
               </span>
             ) : null}
           </div>

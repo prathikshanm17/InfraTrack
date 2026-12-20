@@ -25,7 +25,8 @@ export default async function PublicAssetsPage() {
           ]}
           title="Public infrastructure assets"
           count={assets.length}
-          description="Read-only registry of municipal roads, bridges, streetlights, parks, pipelines, and public buildings."
+          countLabel="assets"
+          description="Read-only list of roads, bridges, streetlights, parks, pipelines, and public buildings across the six served taluks."
         />
         <CitizenAssetsTable assets={assets} />
       </main>

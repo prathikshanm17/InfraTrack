@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clampPinToRadius, isWithinServiceArea } from "@/lib/constants/geo";
+import { detectTalukForCoordinates } from "@/lib/constants/taluks";
 import { extractJpegExifGps } from "@/lib/location/exif";
 import { submitComplaintSchema } from "@/lib/validations/complaints";
 
@@ -89,9 +90,17 @@ function buildSyntheticExifJpeg(latDeg: number, lngDeg: number): Uint8Array {
 }
 
 describe("location trust helpers", () => {
-  it("validates Bengaluru service area bounds", () => {
-    expect(isWithinServiceArea(12.9716, 77.5946)).toBe(true);
-    expect(isWithinServiceArea(13.05, 77.6)).toBe(true);
+  it("detects each of the six served taluks and rejects points outside all six", () => {
+    expect(detectTalukForCoordinates(13.1007, 77.5963)?.slug).toBe("yelahanka");
+    expect(detectTalukForCoordinates(13.2927, 77.5435)?.slug).toBe("doddaballapura");
+    expect(detectTalukForCoordinates(13.247, 77.7118)?.slug).toBe("devanahalli");
+    expect(detectTalukForCoordinates(12.7107, 77.6954)?.slug).toBe("anekal");
+    expect(detectTalukForCoordinates(13.0707, 77.7981)?.slug).toBe("hoskote");
+    expect(detectTalukForCoordinates(13.0998, 77.3937)?.slug).toBe("nelamangala");
+    expect(detectTalukForCoordinates(19.076, 72.8777)).toBeNull();
+
+    expect(isWithinServiceArea(13.1007, 77.5963)).toBe(true);
+    expect(isWithinServiceArea(13.247, 77.7118)).toBe(true);
     expect(isWithinServiceArea(19.076, 72.8777)).toBe(false); // Mumbai
     expect(isWithinServiceArea(0, 0)).toBe(false);
   });
@@ -111,22 +120,24 @@ describe("location trust helpers", () => {
 
   it("validates GPS and manual complaint submissions with Zod", () => {
     const gpsResult = submitComplaintSchema.safeParse({
+      talukSlug: "yelahanka",
       category: "road",
       title: "Deep pothole near bus stop",
       description: "Large pothole on the left lane causing traffic slowdown.",
       locationSource: "gps",
-      lat: 12.9716,
-      lng: 77.5946,
+      lat: 13.1007,
+      lng: 77.5963,
       accuracyMeters: 18,
       capturedAt: new Date().toISOString(),
-      area: "MG Road, Bengaluru",
-      landmark: "Near Metro Pillar 42",
+      area: "Yelahanka New Town",
+      landmark: "Near Bus Stand",
       draftId: "11111111-1111-4111-8111-111111111111",
       draftPhotoPaths: ["user-1/drafts/11111111-1111-4111-8111-111111111111/a.jpg"],
     });
     expect(gpsResult.success).toBe(true);
 
     const manualResult = submitComplaintSchema.safeParse({
+      talukSlug: "devanahalli",
       category: "streetlight",
       title: "Broken street light pole",
       description: "Street light near the corner junction has been dark for two nights.",
@@ -135,13 +146,26 @@ describe("location trust helpers", () => {
       lng: null,
       accuracyMeters: null,
       capturedAt: null,
-      area: "12th Main Road, Indiranagar, Bengaluru",
+      area: "Devanahalli Main Road",
     });
     expect(manualResult.success).toBe(true);
+
+    const invalidTaluk = submitComplaintSchema.safeParse({
+      talukSlug: "mysuru",
+      category: "road",
+      title: "Deep pothole near bus stop",
+      description: "Large pothole on the left lane causing traffic slowdown.",
+      locationSource: "manual",
+      lat: null,
+      lng: null,
+      area: "Main Road",
+    });
+    expect(invalidTaluk.success).toBe(false);
   });
 
   it("rejects GPS submissions with out-of-range latitude", () => {
     const badGps = submitComplaintSchema.safeParse({
+      talukSlug: "yelahanka",
       category: "road",
       title: "Deep pothole near bus stop",
       description: "Large pothole on the left lane causing traffic slowdown.",

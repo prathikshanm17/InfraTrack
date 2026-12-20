@@ -3,10 +3,12 @@
 import * as React from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import type { GeoJsonObject } from "geojson";
+import talukBoundaries from "@/lib/constants/taluk-boundaries.json";
 import { CATEGORY_LABELS, STATUS_META } from "@/lib/status";
 import type { MapIssuePin } from "@/types/domain";
 
-const BENGALURU_CENTER: [number, number] = [12.9716, 77.5946];
+const BENGALURU_CENTER: [number, number] = [13.06, 77.62];
 
 function createSinglePinIcon(isAlert: boolean) {
   const color = isAlert ? "hsl(var(--alert-orange))" : "hsl(var(--brand-teal))";
@@ -152,6 +154,29 @@ export function IssueMapInner({
     const layer = L.layerGroup().addTo(map);
     mapRef.current = map;
     layerRef.current = layer;
+
+    const boundaryLayer = L.geoJSON(talukBoundaries as unknown as GeoJsonObject, {
+      style: {
+        color: "#0F5C5C",
+        weight: 1.5,
+        opacity: 0.7,
+        fillColor: "#0F5C5C",
+        fillOpacity: 0.04,
+      },
+      onEachFeature: (feature, featureLayer) => {
+        const name = (feature.properties as { name?: string } | undefined)?.name;
+        if (name) {
+          featureLayer.bindTooltip(`${name} taluk`, { sticky: true });
+        }
+      },
+    }).addTo(map);
+
+    if (pins.length === 0) {
+      const bounds = boundaryLayer.getBounds();
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [16, 16] });
+      }
+    }
 
     renderClusters(map, layer, pins);
 

@@ -10,9 +10,15 @@ type CookieToSet = {
   options: CookieOptions;
 };
 
-const ROLE_ROUTE_PREFIXES: Array<{ prefix: string; role: UserRole }> = [
+const ROLE_ROUTE_PREFIXES: Array<{
+  prefix: string;
+  role: UserRole;
+  superAdminOnly?: boolean;
+  disallowSuperAdmin?: boolean;
+}> = [
   { prefix: "/citizen", role: "citizen" },
-  { prefix: "/admin", role: "admin" },
+  { prefix: "/super-admin", role: "admin", superAdminOnly: true },
+  { prefix: "/admin", role: "admin", disallowSuperAdmin: true },
   { prefix: "/worker", role: "worker" },
 ];
 
@@ -98,16 +104,38 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (userId && (matchedGuard || isAuthRoute)) {
+    // Confirm the session is still valid on Supabase Auth before redirecting away from /login
+    // or trusting a stale JWT claim, preventing /login <-> dashboard redirect loops.
+    const userRes = await supabase.auth.getUser();
+    const verifiedId =
+      userRes === undefined ? userId : (userRes.data?.user?.id ?? null);
+
+    if (!verifiedId) {
+      if (matchedGuard) {
+        const loginUrl = request.nextUrl.clone();
+        loginUrl.pathname = "/login";
+        loginUrl.searchParams.set("redirect", pathname);
+        return redirectWithCookies(loginUrl);
+      }
+      return supabaseResponse;
+    }
+
     const { data: profile } = await supabase
       .from("profiles")
-      .select("role")
-      .eq("id", userId)
+      .select("role, is_super_admin")
+      .eq("id", verifiedId)
       .single();
 
     const userRole = normalizeRole(profile?.role);
-    const homePath = getRoleHomePath(userRole);
+    const isSuperAdmin = userRole === "admin" && Boolean(profile?.is_super_admin);
+    const homePath = getRoleHomePath(userRole, isSuperAdmin);
 
-    if (matchedGuard && userRole !== matchedGuard.role) {
+    if (
+      matchedGuard &&
+      (userRole !== matchedGuard.role ||
+        (matchedGuard.superAdminOnly && !isSuperAdmin) ||
+        (matchedGuard.disallowSuperAdmin && isSuperAdmin))
+    ) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = homePath;
       redirectUrl.search = "";

@@ -12,10 +12,10 @@ export function getSafeRedirectPath(
   return trimmed;
 }
 
-export function getRoleHomePath(role: UserRole): string {
+export function getRoleHomePath(role: UserRole, isSuperAdmin = false): string {
   switch (role) {
     case "admin":
-      return "/admin";
+      return isSuperAdmin ? "/super-admin" : "/admin";
     case "worker":
       return "/worker";
     case "citizen":

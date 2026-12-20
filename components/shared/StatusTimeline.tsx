@@ -1,4 +1,5 @@
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Badge } from "@/components/ui/badge";
 import type { StatusHistoryEntry } from "@/types/domain";
 
 function formatTimestamp(iso: string): string {
@@ -30,7 +31,11 @@ export function StatusTimeline({
             className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 border border-border bg-card"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={entry.toStatus} />
+            {entry.eventType === "transferred" ? (
+              <Badge variant="default">Transferred</Badge>
+            ) : (
+              <StatusBadge status={entry.toStatus} />
+            )}
             <span className="text-xs text-muted-foreground">
               by <span className="font-medium text-foreground">{entry.changedByName}</span>{" "}
               ({entry.changedByRole})

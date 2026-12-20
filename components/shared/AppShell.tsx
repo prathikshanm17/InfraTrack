@@ -18,24 +18,28 @@ export function AppShell({
   roleLabel,
   userName,
   role,
+  isSuperAdmin = false,
   navItems,
   bottomNavItems,
   notifications = [],
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
   notificationsHref,
+  headerLeftSlot,
   footerSlot,
   children,
 }: {
   roleLabel: string;
   userName: string;
   role?: UserRole;
+  isSuperAdmin?: boolean;
   navItems: SideNavItem[];
   bottomNavItems?: SideNavItem[];
   notifications?: NotificationItem[];
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
   notificationsHref?: string;
+  headerLeftSlot?: React.ReactNode;
   footerSlot?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -48,7 +52,7 @@ export function AppShell({
       {/* Desktop Left Rail (>=1024px) */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-card lg:flex">
         <div className="flex h-14 items-center gap-2 border-b border-border px-4">
-          <BrandLogo href={role ? getRoleHomePath(role) : "/"} />
+          <BrandLogo href={role ? getRoleHomePath(role, isSuperAdmin) : "/"} />
           <span className="ml-auto rounded-[4px] border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             {roleLabel}
           </span>
@@ -76,7 +80,7 @@ export function AppShell({
           />
           <aside className="relative z-10 flex h-dvh w-72 max-w-[85vw] flex-col border-r border-border bg-card">
             <div className="flex h-14 items-center justify-between border-b border-border px-4">
-              <BrandLogo href={role ? getRoleHomePath(role) : "/"} />
+              <BrandLogo href={role ? getRoleHomePath(role, isSuperAdmin) : "/"} />
               <Button
                 variant="ghost"
                 size="icon"
@@ -119,8 +123,9 @@ export function AppShell({
               <Menu className="h-5 w-5" strokeWidth={1.75} />
             </Button>
             <div className="lg:hidden">
-              <BrandLogo href={role ? getRoleHomePath(role) : "/"} />
+              <BrandLogo href={role ? getRoleHomePath(role, isSuperAdmin) : "/"} />
             </div>
+            {headerLeftSlot}
           </div>
 
           <div className="flex items-center gap-1.5">

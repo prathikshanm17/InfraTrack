@@ -21,8 +21,9 @@ export async function listWorkerTasks(
     .from("complaints")
     .select(
       `
-      id, code, title, category, status, priority, area, lat, lng,
+      id, code, title, category, status, priority, area, taluk_id, lat, lng,
       sla_due_at, created_at, updated_at,
+      taluks!complaints_taluk_id_fkey ( name ),
       assets ( name )
     `
     )
@@ -33,6 +34,7 @@ export async function listWorkerTasks(
 
   return data.map((row) => {
     const asset = row.assets as { name?: string } | null;
+    const taluk = row.taluks as { name?: string } | null;
 
     return {
       id: String(row.id),
@@ -42,6 +44,8 @@ export async function listWorkerTasks(
       status: row.status as ComplaintStatus,
       priority: row.priority as ComplaintPriority,
       area: String(row.area),
+      talukId: typeof row.taluk_id === "string" ? row.taluk_id : null,
+      talukName: taluk?.name ?? null,
       lat: Number(row.lat),
       lng: Number(row.lng),
       slaDueAt: typeof row.sla_due_at === "string" ? row.sla_due_at : null,
@@ -63,9 +67,10 @@ export async function getWorkerTaskDetail(
     .from("complaints")
     .select(
       `
-      id, code, title, description, category, status, priority, area, lat, lng,
+      id, code, title, description, category, status, priority, area, taluk_id, lat, lng,
       sla_due_at, created_at, updated_at, citizen_id, assigned_worker_id, asset_id,
       work_notes,
+      taluks!complaints_taluk_id_fkey ( name ),
       assets ( name ),
       citizen:profiles!complaints_citizen_id_fkey ( full_name )
     `
@@ -85,7 +90,7 @@ export async function getWorkerTaskDetail(
     supabase
       .from("status_history")
       .select(
-        "id, from_status, to_status, note, created_at, profiles ( full_name, role )"
+        "id, from_status, to_status, event_type, note, created_at, profiles ( full_name, role )"
       )
       .eq("complaint_id", complaintId)
       .order("created_at", { ascending: true }),
@@ -130,6 +135,7 @@ export async function getWorkerTaskDetail(
       id: String(h.id),
       fromStatus: (h.from_status as ComplaintStatus | null) ?? null,
       toStatus: h.to_status as ComplaintStatus,
+      eventType: h.event_type === "transferred" ? "transferred" : "status",
       changedByName: actor?.full_name ?? "System",
       changedByRole: actor?.role ?? "worker",
       note: typeof h.note === "string" ? h.note : null,
@@ -138,6 +144,7 @@ export async function getWorkerTaskDetail(
   });
 
   const asset = row.assets as { name?: string } | null;
+  const taluk = row.taluks as { name?: string } | null;
   const citizen = row.citizen as { full_name?: string } | null;
 
   const rawRatings = Array.isArray(ratingsRes.data) ? ratingsRes.data : [];
@@ -156,6 +163,8 @@ export async function getWorkerTaskDetail(
     status: row.status as ComplaintStatus,
     priority: row.priority as ComplaintPriority,
     area: String(row.area),
+    talukId: typeof row.taluk_id === "string" ? row.taluk_id : null,
+    talukName: taluk?.name ?? null,
     lat: Number(row.lat),
     lng: Number(row.lng),
     slaDueAt: typeof row.sla_due_at === "string" ? row.sla_due_at : null,

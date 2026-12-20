@@ -32,7 +32,7 @@ export default async function CitizenDashboardPage() {
       <PageHeader
         breadcrumbs={[{ label: "Citizen" }, { label: "Dashboard" }]}
         title={`Welcome, ${profile.fullName}`}
-        description="Track your reported infrastructure issues and browse Bengaluru municipal assets."
+        description="Track your reported infrastructure issues and browse public assets."
         action={
           <Button asChild size="sm">
             <Link href="/citizen/report">

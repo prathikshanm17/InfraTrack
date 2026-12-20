@@ -8,7 +8,9 @@ import { getCurrentUserProfile } from "@/lib/data/profiles";
 
 export async function PublicHeader() {
   const profile = await getCurrentUserProfile();
-  const dashboardHref = profile ? getRoleHomePath(profile.role) : null;
+  const dashboardHref = profile
+    ? getRoleHomePath(profile.role, profile.isSuperAdmin)
+    : null;
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-card">

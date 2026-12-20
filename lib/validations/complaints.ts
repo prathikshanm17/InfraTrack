@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TALUK_SLUGS } from "@/lib/constants/taluks";
 
 export const ASSET_CATEGORIES = [
   "road",
@@ -19,6 +20,12 @@ export const ALLOWED_PHOTO_MIME_TYPES = [
 ] as const;
 
 export const submitComplaintSchema = z.object({
+  talukSlug: z.enum(TALUK_SLUGS, {
+    errorMap: () => ({
+      message:
+        "Select one of the six served taluks (Yelahanka, Doddaballapura, Devanahalli, Anekal, Hoskote, or Nelamangala).",
+    }),
+  }),
   category: z.enum(ASSET_CATEGORIES),
   assetId: z
     .string()
@@ -45,8 +52,8 @@ export const submitComplaintSchema = z.object({
   lng: z.number().min(-180).max(180).nullable(),
   gpsLat: z.number().min(-90).max(90).optional().nullable(),
   gpsLng: z.number().min(-180).max(180).optional().nullable(),
-  pinDistanceMeters: z.number().int().min(0).max(100000).optional().nullable(),
-  accuracyMeters: z.number().min(0).max(50000).optional().nullable(),
+  pinDistanceMeters: z.number().int().min(0).max(1000000).optional().nullable(),
+  accuracyMeters: z.number().min(0).max(10000000).optional().nullable(),
   capturedAt: z.string().optional().nullable(),
   landmark: z
     .string()

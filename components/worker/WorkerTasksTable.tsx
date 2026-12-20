@@ -63,6 +63,7 @@ export function WorkerTasksTable({
         <div>
           <p className="font-medium text-foreground">{t.title}</p>
           <p className="text-xs text-muted-foreground">
+            {t.talukName ? `${t.talukName} · ` : ""}
             {CATEGORY_LABELS[t.category]}: {t.area}
           </p>
         </div>

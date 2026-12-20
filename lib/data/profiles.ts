@@ -10,6 +10,9 @@ export interface UserProfile {
   fullName: string;
   phone: string | null;
   role: UserRole;
+  talukId: string | null;
+  talukName: string | null;
+  isSuperAdmin: boolean;
   mustChangePassword?: boolean;
   isActive?: boolean;
 }
@@ -30,22 +33,49 @@ export const getCurrentUserProfile = cache(
 
     if (!user) return null;
 
-    const { data: profile } = await supabase
+    const { data: profile, error } = await supabase
       .from("profiles")
-      .select("id, full_name, phone, role")
+      .select("id, full_name, phone, role, taluk_id, is_super_admin, taluks ( name )")
       .eq("id", user.id)
       .single();
+
+    let fallbackProfile: {
+      full_name?: string | null;
+      phone?: string | null;
+      role?: string | null;
+      taluk_id?: string | null;
+      is_super_admin?: boolean | null;
+    } | null = null;
+
+    if (error && !profile) {
+      console.error("[Profiles:getCurrentUserProfile]", error.message);
+      const fb = await supabase
+        .from("profiles")
+        .select("id, full_name, phone, role, taluk_id, is_super_admin")
+        .eq("id", user.id)
+        .single();
+      fallbackProfile = fb.data;
+    }
+
+    const row = profile ?? fallbackProfile;
+    const talukRel = (profile as { taluks?: { name?: string } | null } | null)?.taluks;
 
     return {
       id: user.id,
       email: user.email ?? "",
       fullName:
-        profile?.full_name ??
+        row?.full_name ??
         (typeof user.user_metadata?.full_name === "string"
           ? user.user_metadata.full_name
           : "InfraTrack User"),
-      phone: profile?.phone ?? null,
-      role: normalizeRole(profile?.role),
+      phone: row?.phone ?? null,
+      role: normalizeRole(row?.role),
+      talukId:
+        row && typeof row.taluk_id === "string"
+          ? row.taluk_id
+          : null,
+      talukName: talukRel?.name ?? null,
+      isSuperAdmin: Boolean(row?.is_super_admin),
       mustChangePassword: Boolean(user.user_metadata?.must_change_password),
       isActive: user.user_metadata?.is_active !== false,
     };
@@ -65,7 +95,23 @@ export async function requirePageRole(
     redirect(`/login?redirect=${encodeURIComponent(currentPath)}`);
   }
   if (!allowedRoles.includes(profile.role)) {
-    redirect(getRoleHomePath(profile.role));
+    redirect(getRoleHomePath(profile.role, profile.isSuperAdmin));
+  }
+  if (profile.isSuperAdmin && currentPath.startsWith("/admin")) {
+    redirect("/super-admin");
+  }
+  return profile;
+}
+
+export async function requireSuperAdmin(
+  currentPath = "/super-admin"
+): Promise<UserProfile> {
+  const profile = await getCurrentUserProfile();
+  if (!profile) {
+    redirect(`/login?redirect=${encodeURIComponent(currentPath)}`);
+  }
+  if (profile.role !== "admin" || !profile.isSuperAdmin) {
+    redirect(getRoleHomePath(profile.role, profile.isSuperAdmin));
   }
   return profile;
 }

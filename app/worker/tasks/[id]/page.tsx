@@ -39,7 +39,7 @@ export default async function WorkerTaskDetailPage({
           { label: task.code },
         ]}
         title={task.title}
-        description={`${CATEGORY_LABELS[task.category]}: ${task.area}`}
+        description={`${task.talukName ? `${task.talukName} taluk · ` : ""}${CATEGORY_LABELS[task.category]}: ${task.area}`}
       />
 
       <div className="space-y-3 rounded-[4px] border border-border bg-card p-4">

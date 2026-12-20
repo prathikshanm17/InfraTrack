@@ -10,6 +10,7 @@ import {
   rejectComplaintAction,
   requestNewPhotoAction,
   sendBackToWorkerAction,
+  transferComplaintAction,
   updateInternalNoteAction,
 } from "@/app/admin/actions";
 import {
@@ -41,12 +42,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { detectTalukForCoordinates } from "@/lib/constants/taluks";
 import { CATEGORY_LABELS, getAllowedTransitions } from "@/lib/status";
+import { canInitiateTransfer } from "@/lib/transfer";
 import { COMPLAINT_PRIORITIES } from "@/lib/validations/admin";
 import type {
   ComplaintDetail,
   ComplaintPriority,
   ComplaintStatus,
+  TalukRecord,
   WorkerOption,
 } from "@/types/domain";
 
@@ -59,6 +63,7 @@ const LOCATION_CONFIDENCE_LABEL: Record<
   low_accuracy: { label: "Low GPS accuracy", variant: "alert" },
   photo_mismatch: { label: "Photo EXIF mismatch", variant: "alert" },
   outside_area: { label: "Outside service area", variant: "alert" },
+  taluk_mismatch: { label: "Taluk mismatch", variant: "alert" },
   unverified: { label: "Manual unverified", variant: "default" },
 };
 
@@ -70,9 +75,13 @@ function defaultSlaDate(): string {
 export function ComplaintsSplitQueue({
   complaints,
   workers,
+  taluks = [],
+  isSuperAdmin = false,
 }: {
   complaints: ComplaintDetail[];
   workers: WorkerOption[];
+  taluks?: TalukRecord[];
+  isSuperAdmin?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
@@ -160,7 +169,18 @@ export function ComplaintsSplitQueue({
   const [rejectOpen, setRejectOpen] = React.useState(false);
   const [sendBackReason, setSendBackReason] = React.useState("");
   const [sendBackOpen, setSendBackOpen] = React.useState(false);
+  const [transferOpen, setTransferOpen] = React.useState(false);
+  const [transferToTalukId, setTransferToTalukId] = React.useState("");
+  const [transferReason, setTransferReason] = React.useState("");
+  const [suggestedTaluk, setSuggestedTaluk] = React.useState<TalukRecord | null>(
+    null
+  );
   const [pending, setPending] = React.useState(false);
+
+  const otherTaluks = React.useMemo(
+    () => taluks.filter((t) => t.isActive && t.id !== selected?.talukId),
+    [taluks, selected?.talukId]
+  );
 
   React.useEffect(() => {
     if (!selected) return;
@@ -170,7 +190,12 @@ export function ComplaintsSplitQueue({
         ? new Date(selected.slaDueAt).toISOString().slice(0, 16)
         : defaultSlaDate()
     );
-    setWorkerId(selected.assignedWorkerId ?? workers[0]?.id ?? "");
+    const sameTalukWorkers = workers.filter(
+      (w) => !selected.talukId || w.talukId === selected.talukId
+    );
+    setWorkerId(
+      selected.assignedWorkerId ?? sameTalukWorkers[0]?.id ?? ""
+    );
     setInternalNote(selected.internalNote ?? "");
     setRejectReason("");
   }, [selected, workers]);
@@ -180,7 +205,7 @@ export function ComplaintsSplitQueue({
       <EmptyState
         icon={ClipboardList}
         title="No complaints in queue"
-        description="Citizen reports will appear here for verification and field crew dispatch."
+        description="Citizen reports will appear here for review and worker assignment."
       />
     );
   }
@@ -192,6 +217,32 @@ export function ComplaintsSplitQueue({
   const canAssign = allowed.some((r) => r.to === "assigned");
   const canClose = allowed.some((r) => r.to === "closed");
   const canSendBack = allowed.some((r) => r.to === "in_progress");
+
+  const transferEligibility = selected
+    ? canInitiateTransfer({
+        callerRole: "admin",
+        isSuperAdmin,
+        callerTalukId: selected.talukId ?? null,
+        complaintTalukId: selected.talukId ?? null,
+        complaintTalukName: selected.talukName ?? null,
+        status: selected.status,
+        transferCount: selected.transferCount ?? 0,
+      })
+    : { allowed: false, reason: undefined };
+
+  function openTransferDialogFor(item: ComplaintDetail) {
+    setSelectedId(item.id);
+    setMobileShowDetail(true);
+    const available = taluks.filter((t) => t.isActive && t.id !== item.talukId);
+    const detected = detectTalukForCoordinates(item.lat, item.lng);
+    const match = detected
+      ? available.find((t) => t.slug === detected.slug) ?? null
+      : null;
+    setSuggestedTaluk(match);
+    setTransferToTalukId(match?.id ?? available[0]?.id ?? "");
+    setTransferReason("");
+    setTransferOpen(true);
+  }
 
   async function handleAssign() {
     if (!selected) return;
@@ -293,6 +344,25 @@ export function ComplaintsSplitQueue({
     router.refresh();
   }
 
+  async function handleTransfer() {
+    if (!selected) return;
+    setPending(true);
+    const res = await transferComplaintAction({
+      complaintId: selected.id,
+      toTalukId: transferToTalukId,
+      reason: transferReason,
+    });
+    setPending(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    setTransferOpen(false);
+    setTransferReason("");
+    toast.success(res.data.message);
+    router.refresh();
+  }
+
   return (
     <div className="space-y-4">
       {/* Queue Tabs with Live Counts */}
@@ -377,54 +447,106 @@ export function ComplaintsSplitQueue({
               No complaints match your filter.
             </p>
           ) : (
-            filtered.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setSelectedId(item.id);
-                  setMobileShowDetail(true);
-                }}
-                className={`block min-h-[44px] w-full space-y-1.5 px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-secondary/50 ${
-                  selected?.id === item.id ? "bg-primary/5" : ""
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {item.code}
-                  </span>
-                  <StatusBadge status={item.status} />
-                </div>
-                <p className="text-sm font-medium text-foreground">
-                  {item.title}
-                </p>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>
-                    {CATEGORY_LABELS[item.category]}: {item.area}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={LOCATION_CONFIDENCE_LABEL[item.locationStatus].variant}>
-                      {LOCATION_CONFIDENCE_LABEL[item.locationStatus].label}
-                    </Badge>
-                    {item.rating ? (
-                      <Badge
-                        variant={item.rating.score <= 2 ? "alert" : "default"}
-                      >
-                        {item.rating.score <= 2
-                          ? `Low rating (${item.rating.score} of 5)`
-                          : `${item.rating.score} of 5`}
-                      </Badge>
-                    ) : item.status === "closed" ? (
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        Not rated yet
+            filtered.map((item) => {
+              const itemCanTransfer = canInitiateTransfer({
+                callerRole: "admin",
+                isSuperAdmin,
+                callerTalukId: item.talukId ?? null,
+                complaintTalukId: item.talukId ?? null,
+                complaintTalukName: item.talukName ?? null,
+                status: item.status,
+                transferCount: item.transferCount ?? 0,
+              }).allowed;
+
+              return (
+                <div
+                  key={item.id}
+                  className={`px-4 py-3 transition-colors duration-[120ms] hover:bg-secondary/50 ${
+                    selected?.id === item.id ? "bg-primary/5" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(item.id);
+                      setMobileShowDetail(true);
+                    }}
+                    className="block min-h-[44px] w-full space-y-1.5 text-left"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {item.code}
                       </span>
-                    ) : null}
-                    <PriorityBadge priority={item.priority} />
-                    <SlaIndicator dueAt={item.slaDueAt} status={item.status} />
-                  </div>
+                      <div className="flex items-center gap-1.5">
+                        {(item.transferCount ?? 0) > 0 ? (
+                          <Badge variant="default">Transferred</Badge>
+                        ) : null}
+                        <StatusBadge status={item.status} />
+                      </div>
+                    </div>
+                    <p className="text-sm font-medium text-foreground">
+                      {item.title}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {item.talukName ? `${item.talukName}: ` : ""}
+                        {CATEGORY_LABELS[item.category]}: {item.area}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {item.locationStatus !== "taluk_mismatch" ? (
+                          <Badge
+                            variant={
+                              LOCATION_CONFIDENCE_LABEL[item.locationStatus]
+                                .variant
+                            }
+                          >
+                            {
+                              LOCATION_CONFIDENCE_LABEL[item.locationStatus]
+                                .label
+                            }
+                          </Badge>
+                        ) : null}
+                        {item.rating ? (
+                          <Badge
+                            variant={
+                              item.rating.score <= 2 ? "alert" : "default"
+                            }
+                          >
+                            {item.rating.score <= 2
+                              ? `Low rating (${item.rating.score} of 5)`
+                              : `${item.rating.score} of 5`}
+                          </Badge>
+                        ) : item.status === "closed" ? (
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            Not rated yet
+                          </span>
+                        ) : null}
+                        <PriorityBadge priority={item.priority} />
+                        <SlaIndicator
+                          dueAt={item.slaDueAt}
+                          status={item.status}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                  {item.locationStatus === "taluk_mismatch" ? (
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      {itemCanTransfer && taluks.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => openTransferDialogFor(item)}
+                          className="inline-flex min-h-[32px] items-center rounded-[4px] border border-alert/40 bg-alert/10 px-2 py-0.5 text-xs font-medium text-alert hover:bg-alert/20"
+                        >
+                          Taluk mismatch: Transfer
+                        </button>
+                      ) : (
+                        <Badge variant="alert">Taluk mismatch</Badge>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
-              </button>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -462,7 +584,14 @@ export function ComplaintsSplitQueue({
                     </span>
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(selected.transferCount ?? 0) > 0 ? (
+                    <Badge variant="default">
+                      {selected.transferredFromTalukName
+                        ? `Transferred from ${selected.transferredFromTalukName}`
+                        : "Transferred"}
+                    </Badge>
+                  ) : null}
                   <StatusBadge status={selected.status} />
                   <PriorityBadge priority={selected.priority} />
                 </div>
@@ -478,13 +607,25 @@ export function ComplaintsSplitQueue({
                   <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Location confidence
                   </span>
-                  <Badge
-                    variant={
-                      LOCATION_CONFIDENCE_LABEL[selected.locationStatus].variant
-                    }
-                  >
-                    {LOCATION_CONFIDENCE_LABEL[selected.locationStatus].label}
-                  </Badge>
+                  {selected.locationStatus === "taluk_mismatch" &&
+                  transferEligibility.allowed &&
+                  otherTaluks.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => openTransferDialogFor(selected)}
+                      className="inline-flex min-h-[32px] items-center rounded-[4px] border border-alert/40 bg-alert/10 px-2.5 py-0.5 text-xs font-medium text-alert hover:bg-alert/20"
+                    >
+                      Taluk mismatch: Transfer report
+                    </button>
+                  ) : (
+                    <Badge
+                      variant={
+                        LOCATION_CONFIDENCE_LABEL[selected.locationStatus].variant
+                      }
+                    >
+                      {LOCATION_CONFIDENCE_LABEL[selected.locationStatus].label}
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-xs text-foreground">
                   {selected.locationConfidenceReason ??
@@ -515,7 +656,7 @@ export function ComplaintsSplitQueue({
               {/* Triage Controls */}
               <div className="space-y-4 rounded-[4px] border border-border bg-secondary/40 p-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Triage & Dispatch
+                  Review and assign
                 </h3>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -551,17 +692,25 @@ export function ComplaintsSplitQueue({
 
                 {canAssign ? (
                   <div className="space-y-1.5">
-                    <Label htmlFor="triage-worker">Assign Field Worker</Label>
+                    <Label htmlFor="triage-worker">
+                      Assign Field Worker
+                      {selected.talukName ? ` (${selected.talukName})` : ""}
+                    </Label>
                     <Select value={workerId} onValueChange={setWorkerId}>
                       <SelectTrigger id="triage-worker">
                         <SelectValue placeholder="Select worker" />
                       </SelectTrigger>
                       <SelectContent>
-                        {workers.map((w) => (
-                          <SelectItem key={w.id} value={w.id}>
-                            {w.fullName} ({w.activeTasks} active)
-                          </SelectItem>
-                        ))}
+                        {workers
+                          .filter(
+                            (w) =>
+                              !selected.talukId || w.talukId === selected.talukId
+                          )
+                          .map((w) => (
+                            <SelectItem key={w.id} value={w.id}>
+                              {w.fullName} ({w.activeTasks} open)
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -575,7 +724,7 @@ export function ComplaintsSplitQueue({
                       value={internalNote}
                       onChange={(e) => setInternalNote(e.target.value)}
                       rows={2}
-                      placeholder="Engineer notes visible to admins only..."
+                      placeholder="Admin-only notes..."
                     />
                   </div>
                   <Button
@@ -631,7 +780,25 @@ export function ComplaintsSplitQueue({
                   >
                     Request new photo
                   </Button>
+                  {otherTaluks.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => openTransferDialogFor(selected)}
+                      disabled={pending || !transferEligibility.allowed}
+                      className="w-full sm:w-auto"
+                    >
+                      Transfer to another taluk
+                    </Button>
+                  ) : null}
                 </div>
+                {!transferEligibility.allowed &&
+                transferEligibility.reason &&
+                selected.status !== "closed" ? (
+                  <p className="text-xs text-muted-foreground">
+                    {transferEligibility.reason}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
@@ -794,6 +961,87 @@ export function ComplaintsSplitQueue({
               disabled={pending}
             >
               {pending ? "Sending back..." : "Send back to worker"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Transfer {selected?.code ?? "report"} to another taluk
+            </DialogTitle>
+            <DialogDescription>
+              Move this report from {selected?.talukName ?? "its current taluk"}{" "}
+              to the correct taluk admin queue.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {suggestedTaluk ? (
+              <div className="rounded-[4px] border border-primary/40 bg-primary/5 px-3 py-2 text-xs text-foreground">
+                The location is inside {suggestedTaluk.name} taluk.
+              </div>
+            ) : null}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="transfer-taluk-select">Destination taluk</Label>
+              <Select
+                value={transferToTalukId}
+                onValueChange={setTransferToTalukId}
+              >
+                <SelectTrigger id="transfer-taluk-select">
+                  <SelectValue placeholder="Select destination taluk" />
+                </SelectTrigger>
+                <SelectContent>
+                  {otherTaluks.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="transfer-reason-box">
+                Reason for transfer (min 10 characters)
+              </Label>
+              <Textarea
+                id="transfer-reason-box"
+                value={transferReason}
+                onChange={(e) => setTransferReason(e.target.value)}
+                rows={3}
+                placeholder="GPS coordinates and street landmark are within the destination taluk boundary."
+              />
+            </div>
+
+            <div className="rounded-[4px] border border-border bg-secondary/40 p-3 text-xs text-muted-foreground">
+              Admin of{" "}
+              {otherTaluks.find((t) => t.id === transferToTalukId)?.name ??
+                "the destination taluk"}{" "}
+              will be notified. The assigned worker, if any, will be removed.
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setTransferOpen(false)}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleTransfer}
+              disabled={
+                pending ||
+                !transferToTalukId ||
+                transferReason.trim().length < 10
+              }
+            >
+              {pending ? "Transferring..." : "Confirm"}
             </Button>
           </DialogFooter>
         </DialogContent>

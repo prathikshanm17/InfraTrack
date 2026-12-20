@@ -10,7 +10,7 @@ export default function AdminError({
 }) {
   return (
     <RouteErrorView
-      title="Could not load admin operations console"
+      title="Could not load admin dashboard"
       description="Check your connection or permissions and try again."
       reset={reset}
     />

@@ -31,14 +31,25 @@ export default async function HomePage() {
         <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-5">
             <p className="font-mono text-xs uppercase tracking-wider text-primary">
-              Municipal infrastructure operations
+              Public infrastructure reporting
             </p>
             <h1 className="text-[28px] font-semibold leading-9 tracking-tight text-foreground">
-              Report damaged roads, streetlights, pipelines and public buildings
+              Report damaged roads, streetlights, pipelines and public buildings in your taluk.
             </h1>
             <p className="text-sm leading-6 text-muted-foreground">
-              Pin the exact site on the map, attach up to four photos, and
-              follow municipal verification, crew dispatch, and repair closure.
+              Take a photo, share your location, and follow the repair until it
+              is closed.
+            </p>
+            <p className="text-xs leading-5 text-muted-foreground">
+              Served taluks: Yelahanka, Doddaballapura, Devanahalli, Anekal,
+              Hoskote, and Nelamangala.{" "}
+              <Link
+                href="/citizen/report"
+                className="font-medium text-primary underline-offset-2 hover:underline"
+              >
+                Start a report
+              </Link>
+              .
             </p>
 
             <div className="flex flex-wrap gap-3 pt-1">
@@ -107,12 +118,12 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Three-step explanation */}
+        {/* Four-step explanation */}
         <section className="border-t border-border pt-8">
           <h2 className="text-base font-semibold text-foreground">
             How reporting and repair work
           </h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-[4px] border border-border bg-card p-4">
               <span className="font-mono text-xs font-semibold text-primary">
                 01
@@ -121,8 +132,8 @@ export default async function HomePage() {
                 Report
               </h3>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Choose a category, mark the coordinates on the map, and upload
-                photos of the damaged infrastructure.
+                Select your taluk and category, upload photos, and mark the
+                issue location.
               </p>
             </div>
 
@@ -131,11 +142,11 @@ export default async function HomePage() {
                 02
               </span>
               <h3 className="mt-1 text-sm font-semibold text-foreground">
-                Verify and assign
+                Admin assigns a worker
               </h3>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Municipal administrators verify the complaint, set priority and
-                SLA due date, and assign a field worker.
+                The taluk admin reviews the report, sets priority and due date,
+                and assigns a field worker.
               </p>
             </div>
 
@@ -144,11 +155,24 @@ export default async function HomePage() {
                 03
               </span>
               <h3 className="mt-1 text-sm font-semibold text-foreground">
-                Repair and close
+                Worker repairs and uploads photos
               </h3>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                The assigned worker uploads before and after photos, completes
-                the task, and records maintenance history.
+                The assigned worker starts the job, completes the repair, and
+                uploads after photos with notes.
+              </p>
+            </div>
+
+            <div className="rounded-[4px] border border-border bg-card p-4">
+              <span className="font-mono text-xs font-semibold text-primary">
+                04
+              </span>
+              <h3 className="mt-1 text-sm font-semibold text-foreground">
+                Admin checks and closes
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                The admin compares before and after photos and closes the
+                report, and you can rate the repair.
               </p>
             </div>
           </div>

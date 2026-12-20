@@ -2,9 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { IssueMap } from "@/components/shared/IssueMap";
 import { PriorityBadge } from "@/components/shared/PriorityBadge";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -13,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { TALUK_NAMES, TALUK_SLUGS } from "@/lib/constants/taluks";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
 import type { ComplaintStatus, MapIssuePin } from "@/types/domain";
@@ -28,6 +31,7 @@ const ALL_STATUSES: ComplaintStatus[] = [
 ];
 
 export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
+  const [taluk, setTaluk] = React.useState<string>("all");
   const [category, setCategory] = React.useState<string>("all");
   const [status, setStatus] = React.useState<string>("all");
   const [query, setQuery] = React.useState("");
@@ -38,19 +42,26 @@ export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     return pins.filter((pin) => {
+      if (
+        taluk !== "all" &&
+        (pin.talukName ?? "").toLowerCase() !== taluk
+      ) {
+        return false;
+      }
       if (category !== "all" && pin.category !== category) return false;
       if (status !== "all" && pin.status !== status) return false;
       if (
         q &&
         !pin.code.toLowerCase().includes(q) &&
         !pin.title.toLowerCase().includes(q) &&
-        !pin.area.toLowerCase().includes(q)
+        !pin.area.toLowerCase().includes(q) &&
+        !(pin.talukName ?? "").toLowerCase().includes(q)
       ) {
         return false;
       }
       return true;
     });
-  }, [pins, category, status, query]);
+  }, [pins, taluk, category, status, query]);
 
   return (
     <div className="space-y-4">
@@ -58,10 +69,23 @@ export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search ward, street, or ID (e.g. INF-2026-0142)"
+          placeholder="Search taluk, ward, street, or ID"
           aria-label="Search issues"
           className="sm:max-w-xs"
         />
+        <Select value={taluk} onValueChange={setTaluk}>
+          <SelectTrigger className="sm:w-44" aria-label="Filter by taluk">
+            <SelectValue placeholder="All taluks" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All taluks</SelectItem>
+            {TALUK_SLUGS.map((slug) => (
+              <SelectItem key={slug} value={slug}>
+                {TALUK_NAMES[slug]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={category} onValueChange={setCategory}>
           <SelectTrigger className="sm:w-44" aria-label="Filter by category">
             <SelectValue placeholder="All categories" />
@@ -89,7 +113,7 @@ export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
           </SelectContent>
         </Select>
         <span className="ml-auto font-mono text-xs text-muted-foreground">
-          {filtered.length} issues
+          {filtered.length} {filtered.length === 1 ? "report" : "reports"}
         </span>
       </div>
 
@@ -110,9 +134,17 @@ export function IssueMapExplorer({ pins }: { pins: MapIssuePin[] }) {
           </div>
           <div className="flex-1 divide-y divide-border overflow-y-auto">
             {filtered.length === 0 ? (
-              <p className="p-6 text-center text-xs text-muted-foreground">
-                No reports yet. Be the first to report an issue in your area.
-              </p>
+              <div className="space-y-3 p-6 text-center">
+                <p className="text-xs text-muted-foreground">
+                  No reports yet. Be the first to report an issue in your area.
+                </p>
+                <Button asChild size="sm">
+                  <Link href="/citizen/report">
+                    <Plus className="h-4 w-4" strokeWidth={1.75} />
+                    Report an issue
+                  </Link>
+                </Button>
+              </div>
             ) : (
               filtered.map((pin) => (
                 <button

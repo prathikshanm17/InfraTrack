@@ -1,11 +1,12 @@
 import { AuditLogTable } from "@/components/admin/AuditLogTable";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { listAuditLog } from "@/lib/data/admin";
+import { getEffectiveAdminTalukId, listAuditLog } from "@/lib/data/admin";
 import { requirePageRole } from "@/lib/data/profiles";
 
 export default async function AdminAuditLogPage() {
-  await requirePageRole(["admin"], "/admin/audit-log");
-  const entries = await listAuditLog();
+  const profile = await requirePageRole(["admin"], "/admin/audit-log");
+  const talukId = await getEffectiveAdminTalukId(profile);
+  const entries = await listAuditLog(talukId);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

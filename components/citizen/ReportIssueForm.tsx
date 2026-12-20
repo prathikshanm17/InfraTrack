@@ -36,20 +36,29 @@ import {
   MAX_GPS_ACCURACY_METERS,
   MAX_PIN_ADJUST_METERS,
   clampPinToRadius,
-  isWithinServiceArea,
 } from "@/lib/constants/geo";
+import {
+  SERVED_TALUKS_LIST_TEXT,
+  TALUK_NAMES,
+  TALUK_SLUGS,
+  detectTalukForCoordinates,
+  type TalukSlug,
+} from "@/lib/constants/taluks";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { generateUuid } from "@/lib/utils";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
 import type { AssetCategory, AssetRecord, LocationSource } from "@/types/domain";
 
 const STEPS = [
+  "Taluk",
   "Category",
   "Photos",
   "Location",
   "Details",
   "Review",
 ] as const;
+
+const LAST_TALUK_KEY = "infratrack_last_taluk";
 
 interface NearbyMatch {
   id: string;
@@ -84,9 +93,25 @@ export function ReportIssueForm({
 
   React.useEffect(() => {
     setDraftId((prev) => prev || generateUuid());
+    try {
+      const saved = window.localStorage.getItem(LAST_TALUK_KEY);
+      if (saved && (TALUK_SLUGS as readonly string[]).includes(saved)) {
+        setTalukSlug(saved as TalukSlug);
+      }
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
-  // Step 1: Category & asset
+  // Step 1: Taluk
+  const [talukSlug, setTalukSlug] = React.useState<TalukSlug>("yelahanka");
+  const [detectedTaluk, setDetectedTaluk] = React.useState<{
+    slug: TalukSlug;
+    name: string;
+  } | null>(null);
+  const [outsideAllTaluks, setOutsideAllTaluks] = React.useState(false);
+
+  // Step 2: Category & asset
   const [category, setCategory] = React.useState<AssetCategory>(
     initialCategory ?? "road"
   );
@@ -260,6 +285,25 @@ export function ReportIssueForm({
         return;
       }
 
+      const detected = detectTalukForCoordinates(nextLat, nextLng);
+      if (!detected) {
+        setDetectedTaluk(null);
+        setOutsideAllTaluks(true);
+        setLat(null);
+        setLng(null);
+        setGpsLat(null);
+        setGpsLng(null);
+        setPinDistanceMeters(null);
+        setAccuracyMeters(nextAcc);
+        setCapturedAt(null);
+        setError(
+          `Your GPS reading is outside the served area. InfraTrack serves only ${SERVED_TALUKS_LIST_TEXT}.`
+        );
+        return;
+      }
+
+      setOutsideAllTaluks(false);
+      setDetectedTaluk(detected);
       setLat(nextLat);
       setLng(nextLng);
       setGpsLat(nextLat);
@@ -268,7 +312,9 @@ export function ReportIssueForm({
       setAccuracyMeters(nextAcc);
       setCapturedAt(nextCapturedAt);
       setLocationSource("gps");
-      setGeoNotice(`Device GPS locked (+/-${nextAcc} m accuracy).`);
+      setGeoNotice(
+        `Device GPS locked in ${detected.name} taluk (+/-${nextAcc} m accuracy).`
+      );
       void reverseGeocode(nextLat, nextLng);
     } catch (err) {
       const geoErr = err as GeolocationPositionError;
@@ -293,9 +339,9 @@ export function ReportIssueForm({
     }
   }, []);
 
-  // Automatically request GPS when entering Step 3 for the first time
+  // Automatically request GPS when entering Step 4 (Location) for the first time
   React.useEffect(() => {
-    if (step === 2 && !gpsAttempted && !locating) {
+    if (step === 3 && !gpsAttempted && !locating) {
       void requestGpsLocation();
     }
   }, [step, gpsAttempted, locating, requestGpsLocation]);
@@ -344,15 +390,22 @@ export function ReportIssueForm({
       return;
     }
 
-    if (!isWithinServiceArea(coords.lat, coords.lng)) {
-      setError("Place the pin inside the Bengaluru service area.");
+    const detected = detectTalukForCoordinates(coords.lat, coords.lng);
+    if (!detected) {
+      setDetectedTaluk(null);
+      setOutsideAllTaluks(true);
+      setError(
+        `Pin is outside all served taluks. InfraTrack serves only ${SERVED_TALUKS_LIST_TEXT}.`
+      );
       return;
     }
 
+    setOutsideAllTaluks(false);
+    setDetectedTaluk(detected);
     setLat(coords.lat);
     setLng(coords.lng);
     setPinDistanceMeters(null);
-    setGeoNotice("Unverified location: manual pin placed on map.");
+    setGeoNotice(`Unverified location: manual pin placed in ${detected.name} taluk.`);
     void reverseGeocode(coords.lat, coords.lng);
   }
 
@@ -369,7 +422,7 @@ export function ReportIssueForm({
         error?: string;
       };
       if (!res.ok || typeof data.lat !== "number" || typeof data.lng !== "number") {
-        setError(data.error ?? "Address not found in Bengaluru service area.");
+        setError(data.error ?? "Address not found in served taluks.");
         return;
       }
       // Recenter map only; never move the pin without the citizen's tap.
@@ -391,7 +444,7 @@ export function ReportIssueForm({
 
   function validateStep(currentStep: number): boolean {
     setError(null);
-    if (currentStep === 1) {
+    if (currentStep === 2) {
       if (hasUploadingPhotos) {
         setError("Wait for photo uploads to finish before continuing.");
         return false;
@@ -401,7 +454,13 @@ export function ReportIssueForm({
         return false;
       }
     }
-    if (currentStep === 2) {
+    if (currentStep === 3) {
+      if (outsideAllTaluks) {
+        setError(
+          `InfraTrack serves only ${SERVED_TALUKS_LIST_TEXT}.`
+        );
+        return false;
+      }
       if (locationSource === "gps") {
         if (lat === null || lng === null || !capturedAt) {
           setError(
@@ -431,7 +490,7 @@ export function ReportIssueForm({
         return false;
       }
     }
-    if (currentStep === 3) {
+    if (currentStep === 4) {
       if (title.trim().length < 6) {
         setError("Issue title must be at least 6 characters.");
         return false;
@@ -452,7 +511,7 @@ export function ReportIssueForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
+    if (!validateStep(2) || !validateStep(3) || !validateStep(4)) return;
 
     setSubmitting(true);
     setError(null);
@@ -499,6 +558,7 @@ export function ReportIssueForm({
     formData.set(
       "payload",
       JSON.stringify({
+        talukSlug,
         category,
         assetId: assetId === "none" ? undefined : assetId,
         title: title.trim(),
@@ -527,7 +587,9 @@ export function ReportIssueForm({
       return;
     }
 
-    toast.success(`Complaint ${result.data.code} submitted`);
+    toast.success(
+      result.data.message ?? `Complaint ${result.data.code} submitted`
+    );
     router.push(`/citizen/complaints/${result.data.id}`);
     router.refresh();
   }
@@ -546,7 +608,7 @@ export function ReportIssueForm({
             {Math.round(((step + 1) / STEPS.length) * 100)}%
           </span>
         </div>
-        <div className="mt-2 grid grid-cols-5 gap-1">
+        <div className="mt-2 grid grid-cols-6 gap-1">
           {STEPS.map((label, idx) => (
             <div
               key={label}
@@ -572,8 +634,53 @@ export function ReportIssueForm({
           </div>
         )}
 
-        {/* Step 1: Category and optional asset */}
+        {/* Step 1: Select your taluk */}
         {step === 0 && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--ink)]">
+                Select your taluk
+              </h2>
+              <p className="mt-1 text-xs text-[var(--muted-text)]">
+                Choose the taluk where the problem is. Your report goes to the
+                admin of that taluk.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {TALUK_SLUGS.map((slug) => {
+                const selected = talukSlug === slug;
+                return (
+                  <button
+                    key={slug}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setTalukSlug(slug);
+                      try {
+                        window.localStorage.setItem(LAST_TALUK_KEY, slug);
+                      } catch {
+                        // Ignore storage errors
+                      }
+                    }}
+                    className={
+                      selected
+                        ? "flex min-h-[48px] items-center justify-between rounded-[4px] border border-[var(--primary)] bg-[var(--status-verified-bg)] px-3 py-3 text-left text-sm font-semibold text-[var(--primary)]"
+                        : "flex min-h-[48px] items-center justify-between rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left text-sm text-[var(--ink)] hover:bg-[var(--background)]"
+                    }
+                  >
+                    <span>{TALUK_NAMES[slug]}</span>
+                    {selected ? (
+                      <Check className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Category and optional asset */}
+        {step === 1 && (
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Issue Category</Label>
@@ -627,8 +734,8 @@ export function ReportIssueForm({
           </div>
         )}
 
-        {/* Step 2: Immediate draft photo upload */}
-        {step === 1 && (
+        {/* Step 3: Immediate draft photo upload */}
+        {step === 2 && (
           <DraftPhotoUploader
             draftId={draftId}
             items={photoItems}
@@ -637,8 +744,8 @@ export function ReportIssueForm({
           />
         )}
 
-        {/* Step 3: Location ("Use my current location" vs "Set on map") */}
-        {step === 2 && (
+        {/* Step 4: Location ("Use my current location" vs "Set on map") */}
+        {step === 3 && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Button
@@ -773,6 +880,33 @@ export function ReportIssueForm({
               </div>
             </div>
 
+            {detectedTaluk && detectedTaluk.slug !== talukSlug ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--status-progress-border)] bg-[var(--status-progress-bg)] px-3 py-2.5 text-xs text-[var(--status-progress-fg)]">
+                <span>
+                  Your location is in {detectedTaluk.name}. Change taluk?
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setTalukSlug(detectedTaluk.slug);
+                    try {
+                      window.localStorage.setItem(
+                        LAST_TALUK_KEY,
+                        detectedTaluk.slug
+                      );
+                    } catch {
+                      // Ignore storage errors
+                    }
+                  }}
+                  className="min-h-[36px]"
+                >
+                  Switch to {detectedTaluk.name}
+                </Button>
+              </div>
+            ) : null}
+
             {ownDup50m && (
               <div
                 role="alert"
@@ -847,8 +981,8 @@ export function ReportIssueForm({
           </div>
         )}
 
-        {/* Step 4: Details */}
-        {step === 3 && (
+        {/* Step 5: Details */}
+        {step === 4 && (
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="issue-title">Issue Title</Label>
@@ -899,8 +1033,8 @@ export function ReportIssueForm({
           </div>
         )}
 
-        {/* Step 5: Review and submit */}
-        {step === 4 && (
+        {/* Step 6: Review and submit */}
+        {step === 5 && (
           <div className="space-y-4">
             <div>
               <h2 className="text-base font-semibold text-[var(--ink)]">
@@ -913,6 +1047,12 @@ export function ReportIssueForm({
             </div>
 
             <dl className="divide-y divide-[var(--border)] rounded-[4px] border border-[var(--border)] bg-[var(--background)] text-sm">
+              <div className="grid grid-cols-3 gap-2 px-3 py-2.5">
+                <dt className="text-[var(--muted-text)]">Taluk</dt>
+                <dd className="col-span-2 font-medium text-[var(--ink)]">
+                  {TALUK_NAMES[talukSlug]}
+                </dd>
+              </div>
               <div className="grid grid-cols-3 gap-2 px-3 py-2.5">
                 <dt className="text-[var(--muted-text)]">Category</dt>
                 <dd className="col-span-2 font-medium text-[var(--ink)]">

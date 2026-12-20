@@ -25,7 +25,8 @@ export default async function PublicIssuesMapPage() {
           breadcrumbs={[{ label: "InfraTrack", href: "/" }, { label: "Issue map" }]}
           title="Issue map"
           count={pins.length}
-          description="Browse active and resolved public infrastructure reports by category and status."
+          countLabel="reports"
+          description="Browse reported infrastructure issues across the six served taluks by taluk, category, and status."
           action={
             <Button asChild size="sm">
               <Link href="/citizen/report">

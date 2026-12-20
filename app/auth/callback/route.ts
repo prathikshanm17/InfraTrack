@@ -47,14 +47,18 @@ export async function GET(request: NextRequest) {
       if (data.user) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("role")
+          .select("role, is_super_admin")
           .eq("id", data.user.id)
           .single();
         const role: UserRole =
           profile?.role === "admin" || profile?.role === "worker"
             ? profile.role
             : "citizen";
-        return NextResponse.redirect(`${origin}${getRoleHomePath(role)}`);
+        const isSuperAdmin =
+          role === "admin" && Boolean(profile?.is_super_admin);
+        return NextResponse.redirect(
+          `${origin}${getRoleHomePath(role, isSuperAdmin)}`
+        );
       }
 
       return NextResponse.redirect(`${origin}/citizen`);

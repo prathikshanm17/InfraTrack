@@ -6,7 +6,9 @@ import { PublicHeader } from "@/components/public/PublicHeader";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PriorityBadge } from "@/components/shared/PriorityBadge";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { StatusStepper } from "@/components/shared/StatusStepper";
 import { StatusTimeline } from "@/components/shared/StatusTimeline";
+import { WhoHasIt } from "@/components/shared/WhoHasIt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,6 +44,9 @@ export default async function TrackComplaintPage({
 
         <form action="/track" method="get" className="space-y-1.5">
           <Label htmlFor="track-code">Complaint reference ID</Label>
+          <p className="text-xs text-muted-foreground">
+            Format: INF-YYYY-NNNN, for example INF-2026-0142.
+          </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               id="track-code"
@@ -58,19 +63,21 @@ export default async function TrackComplaintPage({
         </form>
 
         {trimmedCode && !complaint ? (
-          <div className="rounded-[4px] border border-border bg-card p-6 text-sm text-muted-foreground">
-            No complaint found for{" "}
-            <span className="font-mono font-medium text-foreground">
-              {trimmedCode.toUpperCase()}
-            </span>
-            . Verify the reference ID or{" "}
-            <Link
-              href="/issues"
-              className="font-medium text-primary hover:underline"
-            >
-              browse the issue map
-            </Link>
-            .
+          <div className="rounded-[4px] border border-destructive/40 bg-destructive/5 p-5 text-sm text-foreground">
+            <p className="font-medium">
+              No report found for{" "}
+              <span className="font-mono">{trimmedCode.toUpperCase()}</span>.
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Check the reference ID format (INF-YYYY-NNNN) or{" "}
+              <Link
+                href="/issues"
+                className="font-medium text-primary hover:underline"
+              >
+                browse the issue map
+              </Link>
+              .
+            </p>
           </div>
         ) : null}
 
@@ -85,6 +92,7 @@ export default async function TrackComplaintPage({
                   {complaint.title}
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
+                  {complaint.talukName ? `${complaint.talukName} taluk · ` : ""}
                   {CATEGORY_LABELS[complaint.category]}: {complaint.area},{" "}
                   <span className="font-mono">
                     {complaint.lat.toFixed(4)}, {complaint.lng.toFixed(4)}
@@ -95,6 +103,21 @@ export default async function TrackComplaintPage({
                 <StatusBadge status={complaint.status} />
                 <PriorityBadge priority={complaint.priority} />
               </div>
+            </div>
+
+            <div className="space-y-3 rounded-[4px] border border-border bg-secondary/30 p-4">
+              <StatusStepper
+                status={complaint.status}
+                history={complaint.history}
+                rejectionReason={complaint.rejectionReason}
+              />
+              <WhoHasIt
+                status={complaint.status}
+                viewerRole="citizen"
+                workerName={complaint.assignedWorkerName}
+                closedAt={complaint.closedAt}
+                rejectionReason={complaint.rejectionReason}
+              />
             </div>
 
             <p className="text-sm text-foreground">{complaint.description}</p>

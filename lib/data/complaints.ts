@@ -37,6 +37,7 @@ export function haversineMeters(
 
 function mapSummaryRow(row: Record<string, unknown>): ComplaintSummary {
   const asset = row.assets as { name?: string } | null;
+  const taluk = row.taluks as { name?: string } | null;
   return {
     id: String(row.id),
     code: String(row.code ?? ""),
@@ -45,6 +46,8 @@ function mapSummaryRow(row: Record<string, unknown>): ComplaintSummary {
     status: (row.status as ComplaintStatus) ?? "pending",
     priority: (row.priority as ComplaintPriority) ?? "medium",
     area: String(row.area ?? ""),
+    talukId: typeof row.taluk_id === "string" ? row.taluk_id : null,
+    talukName: taluk?.name ?? null,
     lat: Number(row.lat ?? 12.9716),
     lng: Number(row.lng ?? 77.5946),
     slaDueAt: typeof row.sla_due_at === "string" ? row.sla_due_at : null,
@@ -62,7 +65,7 @@ export async function listPublicMapPins(): Promise<MapIssuePin[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("complaints")
-    .select("id, code, title, category, status, priority, area, lat, lng")
+    .select("id, code, title, category, status, priority, area, taluk_id, taluks!complaints_taluk_id_fkey ( name ), lat, lng")
     .order("created_at", { ascending: false })
     .limit(200);
 
@@ -70,17 +73,22 @@ export async function listPublicMapPins(): Promise<MapIssuePin[]> {
     return [];
   }
 
-  return data.map((r) => ({
-    id: String(r.id),
-    code: String(r.code),
-    title: String(r.title),
-    category: r.category as AssetCategory,
-    status: r.status as ComplaintStatus,
-    priority: r.priority as ComplaintPriority,
-    area: String(r.area),
-    lat: Number(r.lat),
-    lng: Number(r.lng),
-  }));
+  return data.map((r) => {
+    const taluk = r.taluks as { name?: string } | null;
+    return {
+      id: String(r.id),
+      code: String(r.code),
+      title: String(r.title),
+      category: r.category as AssetCategory,
+      status: r.status as ComplaintStatus,
+      priority: r.priority as ComplaintPriority,
+      area: String(r.area),
+      talukId: typeof r.taluk_id === "string" ? r.taluk_id : null,
+      talukName: taluk?.name ?? null,
+      lat: Number(r.lat),
+      lng: Number(r.lng),
+    };
+  });
 }
 
 export async function getPublicLandingMetrics(): Promise<PublicLandingMetrics> {
@@ -148,9 +156,10 @@ export async function trackComplaintByCode(
     .from("complaints")
     .select(
       `
-      id, code, title, description, category, status, priority, area, lat, lng,
+      id, code, title, description, category, status, priority, area, taluk_id, lat, lng,
       sla_due_at, created_at, updated_at, citizen_id, assigned_worker_id,
       rejection_reason,
+      taluks!complaints_taluk_id_fkey ( name ),
       assets ( name )
     `
     )
@@ -162,7 +171,7 @@ export async function trackComplaintByCode(
   const { data: historyRows } = await supabase
     .from("status_history")
     .select(
-      "id, from_status, to_status, note, created_at, profiles ( full_name, role )"
+      "id, from_status, to_status, event_type, note, created_at, profiles ( full_name, role )"
     )
     .eq("complaint_id", row.id)
     .order("created_at", { ascending: true });
@@ -173,12 +182,19 @@ export async function trackComplaintByCode(
       id: String(h.id),
       fromStatus: (h.from_status as ComplaintStatus | null) ?? null,
       toStatus: h.to_status as ComplaintStatus,
+      eventType: h.event_type === "transferred" ? "transferred" : "status",
       changedByName: actor?.full_name ?? "System",
       changedByRole: actor?.role ?? "admin",
       note: typeof h.note === "string" ? h.note : null,
       createdAt: String(h.created_at),
     };
   });
+
+  const closedEvents = history.filter((h) => h.toStatus === "closed");
+  const lastClosedAt =
+    closedEvents.length > 0
+      ? closedEvents[closedEvents.length - 1].createdAt
+      : null;
 
   const summary = mapSummaryRow(row as Record<string, unknown>);
   return {
@@ -191,6 +207,7 @@ export async function trackComplaintByCode(
     assignedWorkerName: null,
     rejectionReason:
       typeof row.rejection_reason === "string" ? row.rejection_reason : null,
+    closedAt: lastClosedAt,
     internalNote: null,
     workNotes: null,
     accuracyMeters: null,
@@ -215,8 +232,9 @@ export async function listCitizenComplaints(
     .from("complaints")
     .select(
       `
-      id, code, title, category, status, priority, area, lat, lng,
+      id, code, title, category, status, priority, area, taluk_id, lat, lng,
       sla_due_at, created_at, updated_at,
+      taluks!complaints_taluk_id_fkey ( name ),
       assets ( name )
     `
     )
@@ -236,9 +254,10 @@ export async function getCitizenComplaintDetail(
     .from("complaints")
     .select(
       `
-      id, code, title, description, category, status, priority, area, lat, lng,
+      id, code, title, description, category, status, priority, area, taluk_id, lat, lng,
       sla_due_at, created_at, updated_at, citizen_id, assigned_worker_id,
       rejection_reason, work_notes,
+      taluks!complaints_taluk_id_fkey ( name ),
       assets ( name ),
       worker:profiles!complaints_assigned_worker_id_fkey ( full_name )
     `
@@ -258,7 +277,7 @@ export async function getCitizenComplaintDetail(
     supabase
       .from("status_history")
       .select(
-        "id, from_status, to_status, note, created_at, profiles ( full_name, role )"
+        "id, from_status, to_status, event_type, note, created_at, profiles ( full_name, role )"
       )
       .eq("complaint_id", complaintId)
       .order("created_at", { ascending: true }),
@@ -302,6 +321,7 @@ export async function getCitizenComplaintDetail(
       id: String(h.id),
       fromStatus: (h.from_status as ComplaintStatus | null) ?? null,
       toStatus: h.to_status as ComplaintStatus,
+      eventType: h.event_type === "transferred" ? "transferred" : "status",
       changedByName: actor?.full_name ?? "System",
       changedByRole: actor?.role ?? "admin",
       note: typeof h.note === "string" ? h.note : null,

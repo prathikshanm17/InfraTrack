@@ -8,7 +8,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0F5C5C" },
+    { media: "(prefers-color-scheme: light)", color: "#F7F6F2" },
     { media: "(prefers-color-scheme: dark)", color: "#13161B" },
   ],
 };
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: "%s | InfraTrack",
   },
   description:
-    "Municipal infrastructure operations console and citizen issue tracker for reporting and resolving public asset defects.",
+    "Public infrastructure issue reporting and repair tracking for Yelahanka, Doddaballapura, Devanahalli, Anekal, Hoskote, and Nelamangala taluks.",
   icons: {
     icon: "/logo.svg",
     apple: "/logo.svg",
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "InfraTrack | Public Infrastructure Asset Monitoring System",
     description:
-      "Report damaged roads, streetlights, pipelines, and public buildings and track municipal repairs.",
+      "Report damaged roads, streetlights, pipelines, and public buildings in your taluk and follow the repair until it is closed.",
     type: "website",
     siteName: "InfraTrack",
   },

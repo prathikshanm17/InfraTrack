@@ -25,6 +25,10 @@ vi.mock("@/lib/data/notifications", () => ({
   markNotificationAsRead: vi.fn(),
 }));
 
+vi.mock("@/lib/supabase/admin-client", () => ({
+  createAdminServiceClient: vi.fn(() => null),
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
     from: (table: string) => {
@@ -64,7 +68,9 @@ vi.mock("@/lib/supabase/server", () => ({
       if (table === "profiles") {
         return {
           select: () => ({
-            eq: mockAdminProfiles,
+            eq: () => ({
+              or: mockAdminProfiles,
+            }),
           }),
         };
       }

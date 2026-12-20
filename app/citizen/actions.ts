@@ -14,6 +14,10 @@ import {
   isWithinServiceArea,
 } from "@/lib/constants/geo";
 import {
+  SERVED_TALUKS_LIST_TEXT,
+  detectTalukForCoordinates,
+} from "@/lib/constants/taluks";
+import {
   findNearbyOpenComplaints,
   haversineMeters,
 } from "@/lib/data/complaints";
@@ -25,6 +29,7 @@ import {
 import { verifyActionRole } from "@/lib/data/profiles";
 import { extractJpegExifGps } from "@/lib/location/exif";
 import { canTransitionStatus } from "@/lib/status";
+import { createAdminServiceClient } from "@/lib/supabase/admin-client";
 import { createClient } from "@/lib/supabase/server";
 import {
   ASSET_CATEGORIES,
@@ -207,7 +212,7 @@ export async function cleanupOrphanedDraftsAction(): Promise<
 
 export async function submitComplaintAction(
   formData: FormData
-): Promise<ActionResult<{ id: string; code: string }>> {
+): Promise<ActionResult<{ id: string; code: string; message?: string }>> {
   const auth = await verifyActionRole(["citizen"]);
   if (!auth.ok) return { ok: false, error: auth.error };
 
@@ -234,6 +239,7 @@ export async function submitComplaintAction(
   }
 
   const {
+    talukSlug,
     category,
     assetId,
     title,
@@ -410,6 +416,34 @@ export async function submitComplaintAction(
 
   const supabase = await createClient();
 
+  const { data: talukRow, error: talukError } = await supabase
+    .from("taluks")
+    .select("id, name, slug, is_active")
+    .eq("slug", talukSlug)
+    .eq("is_active", true)
+    .single();
+
+  if (talukError || !talukRow) {
+    return {
+      ok: false,
+      error: `InfraTrack serves only ${SERVED_TALUKS_LIST_TEXT}.`,
+    };
+  }
+
+  if (locationSource === "gps" || locationSource === "map_pin") {
+    const detectedTaluk = detectTalukForCoordinates(finalLat, finalLng);
+    if (!detectedTaluk) {
+      return {
+        ok: false,
+        error: `InfraTrack serves only ${SERVED_TALUKS_LIST_TEXT}.`,
+      };
+    }
+    if (detectedTaluk.slug !== talukSlug) {
+      locationStatus = "taluk_mismatch";
+      confidenceReason = `Coordinates are inside ${detectedTaluk.name} taluk, while report was filed under ${talukRow.name}.`;
+    }
+  }
+
   // Server-side rate limit: max 5 reports per user per 24 hours
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count: recentCount } = await supabase
@@ -564,6 +598,7 @@ export async function submitComplaintAction(
       .insert({
         code,
         citizen_id: auth.profile.id,
+        taluk_id: talukRow.id,
         asset_id: assetId ?? null,
         category,
         title,
@@ -621,12 +656,36 @@ export async function submitComplaintAction(
       note: "Submitted by citizen.",
     });
 
-    await createNotificationRecord({
-      userId: auth.profile.id,
-      title: `${inserted.code} received`,
-      body: `Your issue "${title}" in ${area} is pending municipal verification.`,
-      href: `/citizen/complaints/${inserted.id}`,
-    });
+    const adminLookupClient = createAdminServiceClient() ?? supabase;
+    const { data: talukAdmins } = await adminLookupClient
+      .from("profiles")
+      .select("id")
+      .eq("role", "admin")
+      .eq("taluk_id", talukRow.id)
+      .eq("is_super_admin", false)
+      .eq("is_active", true);
+
+    const hasActiveAdmin = (talukAdmins?.length ?? 0) > 0;
+    const citizenMessage = hasActiveAdmin
+      ? `Your issue "${title}" in ${talukRow.name} taluk (${area}) is awaiting assignment.`
+      : `Your report is received. It will be reviewed as soon as an admin is assigned to ${talukRow.name}.`;
+
+    await Promise.all([
+      createNotificationRecord({
+        userId: auth.profile.id,
+        title: `${inserted.code} received`,
+        body: citizenMessage,
+        href: `/citizen/complaints/${inserted.id}`,
+      }),
+      ...(talukAdmins ?? []).map((adm) =>
+        createNotificationRecord({
+          userId: String(adm.id),
+          title: `New report ${inserted.code} (${talukRow.name})`,
+          body: `${title} in ${area}.`,
+          href: `/admin/complaints`,
+        })
+      ),
+    ]);
 
     revalidatePath("/citizen");
     revalidatePath("/citizen/complaints");
@@ -634,7 +693,11 @@ export async function submitComplaintAction(
 
     return {
       ok: true,
-      data: { id: String(inserted.id), code: String(inserted.code) },
+      data: {
+        id: String(inserted.id),
+        code: String(inserted.code),
+        message: hasActiveAdmin ? undefined : citizenMessage,
+      },
     };
   } catch (err) {
     console.error("[Citizen:submitComplaint:exception]", err);
@@ -724,7 +787,7 @@ export async function citizenReopenComplaintAction(input: {
   const supabase = await createClient();
   const { data: complaint, error } = await supabase
     .from("complaints")
-    .select("id, code, status, citizen_id, closed_at, updated_at")
+    .select("id, code, status, citizen_id, taluk_id, closed_at, updated_at")
     .eq("id", parsed.data.complaintId)
     .eq("citizen_id", auth.profile.id)
     .single();
@@ -771,10 +834,16 @@ export async function citizenReopenComplaintAction(input: {
     note: `Reopened by citizen: ${parsed.data.reason}`,
   });
 
-  const { data: admins } = await supabase
+  const adminLookupClient = createAdminServiceClient() ?? supabase;
+  const { data: admins } = await adminLookupClient
     .from("profiles")
     .select("id")
-    .eq("role", "admin");
+    .eq("role", "admin")
+    .or(
+      complaint.taluk_id
+        ? `taluk_id.eq.${complaint.taluk_id},is_super_admin.eq.true`
+        : "is_super_admin.eq.true"
+    );
 
   await Promise.all([
     createNotificationRecord({
@@ -818,7 +887,7 @@ export async function rateComplaintAction(input: {
   const supabase = await createClient();
   const { data: complaint } = await supabase
     .from("complaints")
-    .select("id, code, status, assigned_worker_id")
+    .select("id, code, status, taluk_id, assigned_worker_id")
     .eq("id", parsed.data.complaintId)
     .eq("citizen_id", auth.profile.id)
     .single();
@@ -879,10 +948,16 @@ export async function rateComplaintAction(input: {
       : `Citizen rated repair ${parsed.data.score} of 5.`,
   });
 
-  const { data: admins } = await supabase
+  const adminLookupClient = createAdminServiceClient() ?? supabase;
+  const { data: admins } = await adminLookupClient
     .from("profiles")
     .select("id")
-    .eq("role", "admin");
+    .eq("role", "admin")
+    .or(
+      complaint.taluk_id
+        ? `taluk_id.eq.${complaint.taluk_id},is_super_admin.eq.true`
+        : "is_super_admin.eq.true"
+    );
 
   const notifications = (admins ?? []).map((adminRow) =>
     createNotificationRecord({

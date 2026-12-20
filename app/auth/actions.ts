@@ -128,7 +128,7 @@ export async function loginAction(
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("role")
+      .select("role, is_super_admin")
       .eq("id", data.user.id)
       .single();
 
@@ -143,19 +143,25 @@ export async function loginAction(
       profile?.role === "admin" || profile?.role === "worker"
         ? profile.role
         : "citizen";
+    const isSuperAdmin = role === "admin" && Boolean(profile?.is_super_admin);
 
-    const roleHome = getRoleHomePath(role);
+    const roleHome = getRoleHomePath(role, isSuperAdmin);
     const safeRedirect = getSafeRedirectPath(rawRedirect, roleHome);
 
+    const isDisallowedSuperAdmin =
+      safeRedirect.startsWith("/super-admin") && !isSuperAdmin;
     const isDisallowedAdmin =
-      safeRedirect.startsWith("/admin") && role !== "admin";
+      safeRedirect.startsWith("/admin") && (role !== "admin" || isSuperAdmin);
     const isDisallowedWorker =
       safeRedirect.startsWith("/worker") && role !== "worker";
     const isDisallowedCitizen =
       safeRedirect.startsWith("/citizen") && role !== "citizen";
 
     const destination =
-      isDisallowedAdmin || isDisallowedWorker || isDisallowedCitizen
+      isDisallowedSuperAdmin ||
+      isDisallowedAdmin ||
+      isDisallowedWorker ||
+      isDisallowedCitizen
         ? roleHome
         : safeRedirect;
 

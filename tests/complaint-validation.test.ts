@@ -8,8 +8,9 @@ import {
 } from "@/lib/validations/complaints";
 
 describe("complaint validation & geospatial helpers", () => {
-  it("validates a valid Bengaluru complaint submission", () => {
+  it("validates a valid taluk complaint submission", () => {
     const res = submitComplaintSchema.safeParse({
+      talukSlug: "yelahanka",
       category: "road",
       title: "Deep pothole near 100ft Road signal",
       description:

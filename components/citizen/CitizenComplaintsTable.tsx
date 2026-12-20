@@ -65,6 +65,7 @@ export function CitizenComplaintsTable({
         <div className="space-y-1">
           <p className="font-medium text-foreground">{r.title}</p>
           <p className="text-xs text-muted-foreground">
+            {r.talukName ? `${r.talukName} · ` : ""}
             {CATEGORY_LABELS[r.category]}: {cleanAddress(r.area) || r.area}
           </p>
           <p className="text-xs text-foreground">

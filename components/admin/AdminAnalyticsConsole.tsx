@@ -29,6 +29,7 @@ import type {
   AssetCategory,
   ComplaintDetail,
   ComplaintStatus,
+  TalukRecord,
   WorkerOption,
 } from "@/types/domain";
 
@@ -50,9 +51,11 @@ function escapeCsvCell(value: string | number | null | undefined): string {
 export function AdminAnalyticsConsole({
   complaints,
   workers,
+  taluks = [],
 }: {
   complaints: ComplaintDetail[];
   workers: WorkerOption[];
+  taluks?: TalukRecord[];
 }) {
   const [range, setRange] = React.useState<string>("30d");
   const [categoryFilter, setCategoryFilter] = React.useState<string>("all");
@@ -217,6 +220,23 @@ export function AdminAnalyticsConsole({
     () => filtered.some((c) => c.rating !== null),
     [filtered]
   );
+
+  const byTaluk = React.useMemo(() => {
+    return taluks.map((t) => {
+      const items = filtered.filter((c) => c.talukId === t.id);
+      const open = items.filter(
+        (c) => c.status !== "closed" && c.status !== "rejected"
+      ).length;
+      const closed = items.filter((c) => c.status === "closed").length;
+      return {
+        id: t.id,
+        name: t.name,
+        total: items.length,
+        open,
+        closed,
+      };
+    });
+  }, [taluks, filtered]);
 
   function handleExportCsv() {
     const header = [
@@ -505,6 +525,50 @@ export function AdminAnalyticsConsole({
               </table>
             )}
           </section>
+
+          {taluks.length > 0 ? (
+            <section className="overflow-x-auto rounded-[4px] border border-border bg-card">
+              <div className="border-b border-border px-4 py-3">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Per-taluk breakdown
+                </h2>
+              </div>
+              {filtered.length === 0 ? (
+                <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+                  No data yet
+                </p>
+              ) : (
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-border bg-secondary/60 text-xs font-medium text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-2.5">Taluk</th>
+                      <th className="px-4 py-2.5">Total</th>
+                      <th className="px-4 py-2.5">Open</th>
+                      <th className="px-4 py-2.5">Closed</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {byTaluk.map((row) => (
+                      <tr key={row.id}>
+                        <td className="px-4 py-2.5 font-medium text-foreground">
+                          {row.name}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-xs">
+                          {row.total}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-xs">
+                          {row.open}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-xs">
+                          {row.closed}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          ) : null}
         </>
       )}
     </div>

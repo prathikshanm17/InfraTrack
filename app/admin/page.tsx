@@ -4,12 +4,13 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { listAdminComplaints } from "@/lib/data/admin";
+import { getEffectiveAdminTalukId, listAdminComplaints } from "@/lib/data/admin";
 import { requirePageRole } from "@/lib/data/profiles";
 
 export default async function AdminDashboardPage() {
   const profile = await requirePageRole(["admin"], "/admin");
-  const complaints = await listAdminComplaints();
+  const talukId = await getEffectiveAdminTalukId(profile);
+  const complaints = await listAdminComplaints(talukId);
 
   const pendingCount = complaints.filter((c) => c.status === "pending").length;
   const activeCount = complaints.filter(
@@ -30,9 +31,9 @@ export default async function AdminDashboardPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
-        breadcrumbs={[{ label: "Admin" }, { label: "Operations Console" }]}
-        title="Municipal Operations"
-        description={`Signed in as ${profile.fullName}. Triage, verify, and assign citizen complaints.`}
+        breadcrumbs={[{ label: "Admin" }, { label: "Dashboard" }]}
+        title="Admin overview"
+        description={`Signed in as ${profile.fullName}. Review reports and assign field workers.`}
         action={
           <Button asChild size="sm">
             <Link href="/admin/complaints">

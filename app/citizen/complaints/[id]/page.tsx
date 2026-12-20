@@ -35,7 +35,7 @@ export default async function CitizenComplaintDetailPage({
           { label: complaint.code },
         ]}
         title={complaint.title}
-        description={`${CATEGORY_LABELS[complaint.category]}: ${complaint.area}`}
+        description={`${complaint.talukName ? `${complaint.talukName} taluk · ` : ""}${CATEGORY_LABELS[complaint.category]}: ${complaint.area}`}
       />
 
       <div className="space-y-3 rounded-[4px] border border-border bg-card p-4">
@@ -70,6 +70,14 @@ export default async function CitizenComplaintDetailPage({
                   {complaint.code}
                 </dd>
               </div>
+              {complaint.talukName ? (
+                <div>
+                  <dt className="text-muted-foreground">Current taluk</dt>
+                  <dd className="font-medium text-foreground">
+                    {complaint.talukName}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="text-muted-foreground">Coordinates</dt>
                 <dd className="font-mono text-foreground">

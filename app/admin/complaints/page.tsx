@@ -1,13 +1,20 @@
 import { ComplaintsSplitQueue } from "@/components/admin/ComplaintsSplitQueue";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { listAdminComplaints, listWorkers } from "@/lib/data/admin";
+import {
+  getEffectiveAdminTalukId,
+  listAdminComplaints,
+  listWorkers,
+} from "@/lib/data/admin";
 import { requirePageRole } from "@/lib/data/profiles";
+import { listTaluks } from "@/lib/data/taluks";
 
 export default async function AdminComplaintsPage() {
-  await requirePageRole(["admin"], "/admin/complaints");
-  const [complaints, workers] = await Promise.all([
-    listAdminComplaints(),
-    listWorkers(),
+  const profile = await requirePageRole(["admin"], "/admin/complaints");
+  const talukId = await getEffectiveAdminTalukId(profile);
+  const [complaints, workers, taluks] = await Promise.all([
+    listAdminComplaints(talukId),
+    listWorkers(talukId),
+    listTaluks(),
   ]);
 
   return (
@@ -19,9 +26,14 @@ export default async function AdminComplaintsPage() {
         ]}
         title="Complaints Queue"
         count={complaints.length}
-        description="Verify incoming citizen reports, set priority and SLA due dates, and dispatch field workers."
+        description="Review incoming citizen reports, set priority and due dates, and assign field workers."
       />
-      <ComplaintsSplitQueue complaints={complaints} workers={workers} />
+      <ComplaintsSplitQueue
+        complaints={complaints}
+        workers={workers}
+        taluks={taluks}
+        isSuperAdmin={profile.isSuperAdmin}
+      />
     </div>
   );
 }

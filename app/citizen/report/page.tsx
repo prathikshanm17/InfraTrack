@@ -27,7 +27,7 @@ export default async function CitizenReportPage({
           { label: "Report Issue" },
         ]}
         title="Report an Infrastructure Issue"
-        description="Complete the 5 steps below. Capture site photos and your live GPS location."
+        description="Complete the 6 steps below. Choose your taluk, attach photos, and capture your GPS location."
       />
       <ReportIssueForm
         assets={assets}

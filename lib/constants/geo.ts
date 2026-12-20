@@ -1,13 +1,16 @@
+import { isWithinAnyServedTaluk } from "./taluks";
+
 export const BENGALURU_CENTER = {
   lat: 12.9716,
   lng: 77.5946,
 } as const;
 
+// Covers the union of Yelahanka, Doddaballapura, Devanahalli, Anekal, Hoskote, and Nelamangala
 export const BENGALURU_BOUNDS = {
-  minLat: 12.75,
-  maxLat: 13.2,
-  minLng: 77.35,
-  maxLng: 77.85,
+  minLat: 12.6,
+  maxLat: 13.45,
+  minLng: 77.25,
+  maxLng: 77.95,
 } as const;
 
 export const MAX_GPS_ACCURACY_METERS = 100;
@@ -19,12 +22,7 @@ export const DUPLICATE_BLOCK_METERS = 50;
 export const MAX_REPORTS_PER_24H = 5;
 
 export function isWithinServiceArea(lat: number, lng: number): boolean {
-  return (
-    lat >= BENGALURU_BOUNDS.minLat &&
-    lat <= BENGALURU_BOUNDS.maxLat &&
-    lng >= BENGALURU_BOUNDS.minLng &&
-    lng <= BENGALURU_BOUNDS.maxLng
-  );
+  return isWithinAnyServedTaluk(lat, lng);
 }
 
 export function geoDistanceMeters(

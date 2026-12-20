@@ -6,6 +6,7 @@ import { Copy, KeyRound, Plus, UserCheck, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import {
   createWorkerAction,
+  moveWorkerTalukAction,
   resetWorkerPasswordAction,
   toggleWorkerActiveAction,
 } from "@/app/admin/actions";
@@ -22,16 +23,32 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CATEGORY_LABELS } from "@/lib/status";
 import { ASSET_CATEGORIES } from "@/lib/validations/complaints";
-import type { AssetCategory, WorkerOption } from "@/types/domain";
+import type { AssetCategory, TalukRecord, WorkerOption } from "@/types/domain";
 
-export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
+export function WorkersManager({
+  workers,
+  isSuperAdmin = false,
+  taluks = [],
+}: {
+  workers: WorkerOption[];
+  isSuperAdmin?: boolean;
+  taluks?: TalukRecord[];
+}) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
+  const [talukId, setTalukId] = React.useState(taluks[0]?.id ?? "");
   const [assignedArea, setAssignedArea] = React.useState("");
   const [assignedCategories, setAssignedCategories] = React.useState<
     AssetCategory[]
@@ -60,6 +77,7 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
       phone,
       assignedCategories,
       assignedArea,
+      ...(isSuperAdmin && talukId ? { talukId } : {}),
     });
     setPending(false);
 
@@ -116,6 +134,18 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
     router.refresh();
   }
 
+  async function handleMoveTaluk(workerId: string, nextTalukId: string) {
+    setBusyWorkerId(workerId);
+    const res = await moveWorkerTalukAction({ workerId, talukId: nextTalukId });
+    setBusyWorkerId(null);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(res.data.message);
+    router.refresh();
+  }
+
   async function copyPassword(value: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -133,6 +163,9 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
       render: (w) => (
         <div className="space-y-0.5">
           <span className="font-medium text-foreground">{w.fullName}</span>
+          {w.talukName ? (
+            <p className="text-xs font-medium text-primary">{w.talukName} taluk</p>
+          ) : null}
           {w.assignedArea ? (
             <p className="text-xs text-muted-foreground">{w.assignedArea}</p>
           ) : null}
@@ -161,6 +194,24 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
       header: "Actions",
       render: (w) => (
         <div className="flex flex-wrap items-center gap-1.5">
+          {isSuperAdmin && taluks.length > 0 ? (
+            <Select
+              value={w.talukId ?? ""}
+              onValueChange={(val) => void handleMoveTaluk(w.id, val)}
+              disabled={busyWorkerId === w.id}
+            >
+              <SelectTrigger className="h-9 w-36 text-xs" aria-label={`Move ${w.fullName} taluk`}>
+                <SelectValue placeholder="Move taluk" />
+              </SelectTrigger>
+              <SelectContent>
+                {taluks.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -253,7 +304,7 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="worker@example.com"
+                placeholder="worker@domain.com"
                 required
               />
             </div>
@@ -272,9 +323,26 @@ export function WorkersManager({ workers }: { workers: WorkerOption[] }) {
                 id="w-area"
                 value={assignedArea}
                 onChange={(e) => setAssignedArea(e.target.value)}
-                placeholder="Indiranagar, East Zone"
+                placeholder="Ward or locality"
               />
             </div>
+            {isSuperAdmin && taluks.length > 0 ? (
+              <div className="space-y-1">
+                <Label htmlFor="w-taluk">Taluk</Label>
+                <Select value={talukId} onValueChange={setTalukId}>
+                  <SelectTrigger id="w-taluk">
+                    <SelectValue placeholder="Select taluk" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {taluks.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <div className="space-y-1.5">
               <Label>Assigned Categories (optional)</Label>
               <div className="grid grid-cols-2 gap-1.5">

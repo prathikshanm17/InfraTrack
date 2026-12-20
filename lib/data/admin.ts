@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import type { UserProfile } from "@/lib/data/profiles";
 import { getSupabaseEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -10,32 +12,57 @@ import type {
   MaintenanceRecord,
   PhotoItem,
   StatusHistoryEntry,
+  TalukAdminRecord,
   UserRole,
   WorkerOption,
 } from "@/types/domain";
 
-export async function listAdminComplaints(): Promise<ComplaintDetail[]> {
+export const SUPER_ADMIN_TALUK_COOKIE = "infratrack_admin_taluk";
+
+export async function getEffectiveAdminTalukId(
+  profile: UserProfile
+): Promise<string | null> {
+  if (!profile.isSuperAdmin) {
+    return profile.talukId;
+  }
+  const cookieStore = await cookies();
+  const val = cookieStore.get(SUPER_ADMIN_TALUK_COOKIE)?.value;
+  return val && val !== "all" ? val : null;
+}
+
+export async function listAdminComplaints(
+  talukId?: string | null
+): Promise<ComplaintDetail[]> {
   if (!getSupabaseEnv().isConfigured) return [];
 
   const supabase = await createClient();
-  const { data: rows, error } = await supabase
+  let query = supabase
     .from("complaints")
     .select(
       `
-      id, code, title, description, category, status, priority, area, lat, lng,
+      id, code, title, description, category, status, priority, area, taluk_id,
+      transferred_from_taluk_id, transfer_count, lat, lng,
       accuracy_meters, location_source, captured_at, location_status,
       exif_lat, exif_lng, location_confidence_reason, ip_region_flag,
       sla_due_at, created_at, updated_at, citizen_id, assigned_worker_id,
       rejection_reason, internal_note, work_notes,
+      taluks!complaints_taluk_id_fkey ( name ),
+      transferred_from_taluk:taluks!complaints_transferred_from_taluk_id_fkey ( name ),
       assets ( name ),
       citizen:profiles!complaints_citizen_id_fkey ( full_name ),
       worker:profiles!complaints_assigned_worker_id_fkey ( full_name ),
       complaint_photos ( id, storage_path, kind, created_at ),
-      status_history ( id, from_status, to_status, note, created_at, profiles ( full_name, role ) ),
+      status_history ( id, from_status, to_status, event_type, note, created_at, profiles ( full_name, role ) ),
       ratings ( score, comment, created_at )
     `
     )
     .order("created_at", { ascending: false });
+
+  if (talukId) {
+    query = query.eq("taluk_id", talukId);
+  }
+
+  const { data: rows, error } = await query;
 
   if (error || !rows) return [];
 
@@ -66,6 +93,10 @@ export async function listAdminComplaints(): Promise<ComplaintDetail[]> {
 
   return rows.map((row) => {
     const asset = row.assets as { name?: string } | null;
+    const taluk = row.taluks as { name?: string } | null;
+    const transferredFromTaluk = row.transferred_from_taluk as {
+      name?: string;
+    } | null;
     const citizen = row.citizen as { full_name?: string } | null;
     const worker = row.worker as { full_name?: string } | null;
 
@@ -95,6 +126,9 @@ export async function listAdminComplaints(): Promise<ComplaintDetail[]> {
           id: String(h.id),
           fromStatus: (h.from_status as ComplaintStatus | null) ?? null,
           toStatus: h.to_status as ComplaintStatus,
+          eventType: (h.event_type === "transferred"
+            ? "transferred"
+            : "status") as StatusHistoryEntry["eventType"],
           changedByName: actor?.full_name ?? "System",
           changedByRole: actor?.role ?? "admin",
           note: typeof h.note === "string" ? h.note : null,
@@ -138,6 +172,15 @@ export async function listAdminComplaints(): Promise<ComplaintDetail[]> {
       status: row.status as ComplaintStatus,
       priority: row.priority as ComplaintPriority,
       area: String(row.area),
+      talukId: typeof row.taluk_id === "string" ? row.taluk_id : null,
+      talukName: taluk?.name ?? null,
+      transferredFromTalukId:
+        typeof row.transferred_from_taluk_id === "string"
+          ? row.transferred_from_taluk_id
+          : null,
+      transferredFromTalukName: transferredFromTaluk?.name ?? null,
+      transferCount:
+        typeof row.transfer_count === "number" ? row.transfer_count : 0,
       lat: Number(row.lat),
       lng: Number(row.lng),
       slaDueAt: typeof row.sla_due_at === "string" ? row.sla_due_at : null,
@@ -182,20 +225,34 @@ export async function listAdminComplaints(): Promise<ComplaintDetail[]> {
   });
 }
 
-export async function listWorkers(): Promise<WorkerOption[]> {
+export async function listWorkers(
+  talukId?: string | null
+): Promise<WorkerOption[]> {
   if (!getSupabaseEnv().isConfigured) return [];
 
   const supabase = await createClient();
+  let workersQuery = supabase
+    .from("profiles")
+    .select("id, full_name, phone, taluk_id, taluks ( name ), assigned_area, is_active, must_change_password")
+    .eq("role", "worker")
+    .order("full_name", { ascending: true });
+
+  if (talukId) {
+    workersQuery = workersQuery.eq("taluk_id", talukId);
+  }
+
+  let activeQuery = supabase
+    .from("complaints")
+    .select("assigned_worker_id")
+    .in("status", ["assigned", "in_progress"]);
+
+  if (talukId) {
+    activeQuery = activeQuery.eq("taluk_id", talukId);
+  }
+
   const [workersRes, activeComplaintsRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, phone")
-      .eq("role", "worker")
-      .order("full_name", { ascending: true }),
-    supabase
-      .from("complaints")
-      .select("assigned_worker_id")
-      .in("status", ["assigned", "in_progress"]),
+    workersQuery,
+    activeQuery,
   ]);
 
   const counts = new Map<string, number>();
@@ -208,22 +265,64 @@ export async function listWorkers(): Promise<WorkerOption[]> {
     }
   }
 
-  return (workersRes.data ?? []).map((w) => ({
-    id: String(w.id),
-    fullName: String(w.full_name),
-    phone: typeof w.phone === "string" ? w.phone : null,
-    activeTasks: counts.get(String(w.id)) ?? 0,
-  }));
+  return (workersRes.data ?? []).map((w) => {
+    const talukRel = w.taluks as { name?: string } | null;
+    return {
+      id: String(w.id),
+      fullName: String(w.full_name),
+      phone: typeof w.phone === "string" ? w.phone : null,
+      activeTasks: counts.get(String(w.id)) ?? 0,
+      talukId: typeof w.taluk_id === "string" ? w.taluk_id : null,
+      talukName: talukRel?.name ?? null,
+      assignedArea: typeof w.assigned_area === "string" ? w.assigned_area : null,
+      isActive: w.is_active !== false,
+      mustChangePassword: Boolean(w.must_change_password),
+    };
+  });
 }
 
-export async function listAllUsers(): Promise<AdminUserRecord[]> {
+export async function listTalukAdmins(): Promise<TalukAdminRecord[]> {
   if (!getSupabaseEnv().isConfigured) return [];
 
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, role, created_at")
+    .select("id, full_name, phone, taluk_id, taluks ( name ), is_active, must_change_password, created_at")
+    .eq("role", "admin")
+    .eq("is_super_admin", false)
     .order("created_at", { ascending: false });
+
+  return (data ?? []).map((u) => {
+    const talukRel = u.taluks as { name?: string } | null;
+    return {
+      id: String(u.id),
+      fullName: String(u.full_name),
+      phone: typeof u.phone === "string" ? u.phone : null,
+      talukId: typeof u.taluk_id === "string" ? u.taluk_id : null,
+      talukName: talukRel?.name ?? null,
+      isActive: u.is_active !== false,
+      mustChangePassword: Boolean(u.must_change_password),
+      createdAt: String(u.created_at),
+    };
+  });
+}
+
+export async function listAllUsers(
+  talukId?: string | null
+): Promise<AdminUserRecord[]> {
+  if (!getSupabaseEnv().isConfigured) return [];
+
+  const supabase = await createClient();
+  let query = supabase
+    .from("profiles")
+    .select("id, full_name, phone, role, taluk_id, created_at")
+    .order("created_at", { ascending: false });
+
+  if (talukId) {
+    query = query.or(`taluk_id.eq.${talukId},role.eq.citizen`);
+  }
+
+  const { data } = await query;
 
   return (data ?? []).map((u) => ({
     id: String(u.id),
@@ -234,7 +333,9 @@ export async function listAllUsers(): Promise<AdminUserRecord[]> {
   }));
 }
 
-export async function listMaintenanceRecords(): Promise<MaintenanceRecord[]> {
+export async function listMaintenanceRecords(
+  talukId?: string | null
+): Promise<MaintenanceRecord[]> {
   if (!getSupabaseEnv().isConfigured) return [];
 
   const supabase = await createClient();
@@ -243,42 +344,60 @@ export async function listMaintenanceRecords(): Promise<MaintenanceRecord[]> {
     .select(
       `
       id, asset_id, summary, completed_at,
-      assets ( code, name ),
-      complaints ( code ),
+      assets ( code, name, taluk_id ),
+      complaints ( code, taluk_id ),
       profiles ( full_name )
     `
     )
     .order("completed_at", { ascending: false });
 
-  return (data ?? []).map((r) => {
-    const asset = r.assets as { code?: string; name?: string } | null;
-    const complaint = r.complaints as { code?: string } | null;
-    const worker = r.profiles as { full_name?: string } | null;
-    return {
-      id: String(r.id),
-      assetId: String(r.asset_id),
-      assetCode: asset?.code ?? "AST",
-      assetName: asset?.name ?? "Asset",
-      complaintCode: complaint?.code ?? null,
-      workerName: worker?.full_name ?? null,
-      summary: String(r.summary),
-      completedAt: String(r.completed_at),
-    };
-  });
+  return (data ?? [])
+    .filter((r) => {
+      if (!talukId) return true;
+      const asset = r.assets as { taluk_id?: string | null } | null;
+      const complaint = r.complaints as { taluk_id?: string | null } | null;
+      return asset?.taluk_id === talukId || complaint?.taluk_id === talukId;
+    })
+    .map((r) => {
+      const asset = r.assets as { code?: string; name?: string } | null;
+      const complaint = r.complaints as { code?: string } | null;
+      const worker = r.profiles as { full_name?: string } | null;
+      return {
+        id: String(r.id),
+        assetId: String(r.asset_id),
+        assetCode: asset?.code ?? "AST",
+        assetName: asset?.name ?? "Asset",
+        complaintCode: complaint?.code ?? null,
+        workerName: worker?.full_name ?? null,
+        summary: String(r.summary),
+        completedAt: String(r.completed_at),
+      };
+    });
 }
 
-export async function listAuditLog(limit = 100): Promise<AuditLogEntry[]> {
+export async function listAuditLog(
+  talukId?: string | null,
+  limit = 100
+): Promise<AuditLogEntry[]> {
   if (!getSupabaseEnv().isConfigured) return [];
 
   const supabase = await createClient();
   const { data } = await supabase
     .from("audit_log")
-    .select("id, action, entity_type, entity_id, details, created_at, profiles ( full_name )")
+    .select(
+      "id, action, entity_type, entity_id, details, created_at, profiles ( full_name, taluk_id )"
+    )
     .order("created_at", { ascending: false })
     .limit(limit);
 
-  return (data ?? []).map((row) => {
-    const actor = row.profiles as { full_name?: string } | null;
+  return (data ?? [])
+    .filter((row) => {
+      if (!talukId) return true;
+      const actor = row.profiles as { taluk_id?: string | null } | null;
+      return actor?.taluk_id === talukId;
+    })
+    .map((row) => {
+      const actor = row.profiles as { full_name?: string } | null;
     return {
       id: String(row.id),
       actorName: actor?.full_name ?? "Admin",

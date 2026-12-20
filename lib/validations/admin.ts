@@ -88,6 +88,11 @@ export const assetUpsertSchema = z.object({
   conditionScore: z.coerce.number().int().min(0).max(100),
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
+  talukId: z
+    .string()
+    .uuid()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
 });
 
 export const createWorkerSchema = z.object({
@@ -113,6 +118,45 @@ export const createWorkerSchema = z.object({
     .max(120, "Assigned area must be 120 characters or fewer.")
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
+  talukId: z
+    .string()
+    .uuid()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+});
+
+export const createTalukAdminSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Full name must be at least 2 characters.")
+    .max(80),
+  email: z.string().trim().email("Enter a valid email address."),
+  phone: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null))
+    .refine(
+      (v) => v === null || /^[0-9+\-\s]{7,15}$/.test(v),
+      "Enter a valid phone number."
+    ),
+  talukId: z.string().uuid("Select a taluk for this admin."),
+});
+
+export const moveWorkerTalukSchema = z.object({
+  workerId: z.string().uuid("Invalid worker ID."),
+  talukId: z.string().uuid("Select a target taluk."),
+});
+
+export const transferComplaintSchema = z.object({
+  complaintId: z.string().uuid("Invalid complaint ID."),
+  toTalukId: z.string().uuid("Select a destination taluk."),
+  reason: z
+    .string()
+    .trim()
+    .min(10, "Transfer reason must be at least 10 characters.")
+    .max(500, "Transfer reason must be 500 characters or fewer."),
 });
 
 export type VerifyComplaintInput = z.infer<typeof verifyComplaintSchema>;
@@ -121,3 +165,6 @@ export type AssignWorkerInput = z.infer<typeof assignWorkerSchema>;
 export type SendBackComplaintInput = z.infer<typeof sendBackComplaintSchema>;
 export type AssetUpsertInput = z.infer<typeof assetUpsertSchema>;
 export type CreateWorkerInput = z.infer<typeof createWorkerSchema>;
+export type CreateTalukAdminInput = z.infer<typeof createTalukAdminSchema>;
+export type MoveWorkerTalukInput = z.infer<typeof moveWorkerTalukSchema>;
+export type TransferComplaintInput = z.infer<typeof transferComplaintSchema>;

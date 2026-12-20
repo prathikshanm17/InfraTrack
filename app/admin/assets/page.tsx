@@ -1,11 +1,13 @@
 import { AssetsManager } from "@/components/admin/AssetsManager";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { getEffectiveAdminTalukId } from "@/lib/data/admin";
 import { listAssets } from "@/lib/data/assets";
 import { requirePageRole } from "@/lib/data/profiles";
 
 export default async function AdminAssetsPage() {
-  await requirePageRole(["admin"], "/admin/assets");
-  const assets = await listAssets();
+  const profile = await requirePageRole(["admin"], "/admin/assets");
+  const talukId = await getEffectiveAdminTalukId(profile);
+  const assets = await listAssets(talukId);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

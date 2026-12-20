@@ -84,12 +84,18 @@ export function RoleShell({
   role,
   userId,
   userName,
+  roleLabelOverride,
+  isSuperAdmin = false,
+  headerLeftSlot,
   notifications = [],
   children,
 }: {
   role: UserRole;
   userId?: string;
   userName: string;
+  roleLabelOverride?: string;
+  isSuperAdmin?: boolean;
+  headerLeftSlot?: React.ReactNode;
   notifications?: NotificationItem[];
   children: React.ReactNode;
 }) {
@@ -171,17 +177,30 @@ export function RoleShell({
     await markAllNotificationsReadAction();
   }
 
+  const navItems = React.useMemo(() => {
+    if (role === "admin" && isSuperAdmin) {
+      return [
+        { label: "Admins and taluks", href: "/super-admin", icon: Users },
+        { label: "Audit log", href: "/super-admin/audit-log", icon: ShieldAlert },
+        { label: "Profile", href: "/super-admin/profile", icon: User },
+      ];
+    }
+    return NAV_BY_ROLE[role];
+  }, [role, isSuperAdmin]);
+
   return (
     <AppShell
       role={role}
-      roleLabel={ROLE_LABEL[role]}
+      isSuperAdmin={isSuperAdmin}
+      roleLabel={roleLabelOverride ?? ROLE_LABEL[role]}
       userName={userName}
-      navItems={NAV_BY_ROLE[role]}
+      navItems={navItems}
       bottomNavItems={BOTTOM_NAV_BY_ROLE[role]}
       notifications={items}
       onMarkNotificationRead={handleMarkRead}
       onMarkAllNotificationsRead={handleMarkAllRead}
-      notificationsHref={NOTIFICATIONS_HREF[role]}
+      notificationsHref={isSuperAdmin ? "/super-admin" : NOTIFICATIONS_HREF[role]}
+      headerLeftSlot={headerLeftSlot}
       footerSlot={<LogoutButton />}
     >
       {children}

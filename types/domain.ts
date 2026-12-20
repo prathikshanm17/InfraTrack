@@ -27,7 +27,15 @@ export type LocationStatus =
   | "low_accuracy"
   | "photo_mismatch"
   | "outside_area"
+  | "taluk_mismatch"
   | "unverified";
+
+export interface TalukRecord {
+  id: string;
+  name: string;
+  slug: string;
+  isActive: boolean;
+}
 
 export type ExifStatus = "matched" | "mismatch" | "no_exif";
 
@@ -35,6 +43,7 @@ export interface StatusHistoryEntry {
   id: string;
   fromStatus: ComplaintStatus | null;
   toStatus: ComplaintStatus;
+  eventType?: "status" | "transferred";
   changedByName: string;
   changedByRole: UserRole;
   note?: string | null;
@@ -68,6 +77,8 @@ export interface MapIssuePin {
   area: string;
   lat: number;
   lng: number;
+  talukId?: string | null;
+  talukName?: string | null;
 }
 
 export interface AssetRecord {
@@ -76,6 +87,8 @@ export interface AssetRecord {
   name: string;
   category: AssetCategory;
   ward: string;
+  talukId?: string | null;
+  talukName?: string | null;
   conditionScore: number;
   lat: number;
   lng: number;
@@ -97,6 +110,11 @@ export interface ComplaintSummary {
   status: ComplaintStatus;
   priority: ComplaintPriority;
   area: string;
+  talukId?: string | null;
+  talukName?: string | null;
+  transferredFromTalukId?: string | null;
+  transferredFromTalukName?: string | null;
+  transferCount?: number;
   lat: number;
   lng: number;
   slaDueAt: string | null;
@@ -141,10 +159,24 @@ export interface WorkerOption {
   fullName: string;
   phone: string | null;
   activeTasks: number;
+  talukId?: string | null;
+  talukName?: string | null;
   assignedCategories?: AssetCategory[];
   assignedArea?: string | null;
   isActive?: boolean;
   mustChangePassword?: boolean;
+}
+
+export interface TalukAdminRecord {
+  id: string;
+  fullName: string;
+  email?: string;
+  phone: string | null;
+  talukId: string | null;
+  talukName: string | null;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
 }
 
 export interface AdminUserRecord {
